@@ -1,0 +1,21 @@
+# 构建产物
+[Bb]in/
+[Oo]bj/
+build/
+deps/Build/
+*.user
+*.suo
+.vs/
+.idea/
+*.nupkg
+TestResults/
+
+# NuGet
+packages/
+*.nuget.props
+*.nuget.targets
+
+# 编辑器/系统
+[Tt]humbs.db
+[Dd]esktop.ini
+*.DS_Store

@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    独立模式收尾：
+      1) 清掉 QuickLook.Common 里依赖 $(SolutionDir)Scripts\update-version.ps1 的 PreBuildEvent（上游主仓专属）
+      2) 上游工程的 CodeAnalysisRuleSet 指向主仓根目录 ruleset，独立模式下不存在 → 清空以免刷警告
+    输出目录仍由各工程文件的 OutputPath 决定（本插件走 $(QLBuildOutput)，deps 内两个保留上游相对布局），
+    实际落点见 scripts/pack-plugin.ps1 的映射表。
+  -->
+  <PropertyGroup Condition="'$(QLHostMode)' != 'true'">
+    <PreBuildEvent />
+    <PostBuildEvent />
+    <CodeAnalysisRuleSet />
+  </PropertyGroup>
+</Project>

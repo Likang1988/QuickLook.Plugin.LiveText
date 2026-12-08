@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    依赖接线：两套布局共用一份工程文件
+      宿主模式 = 本仓库被放进 QuickLook.sln 的 QuickLook.Plugin/QuickLook.Plugin.ImageViewer 位置
+      独立模式 = 直接 clone 本仓库，依赖用仓库自带的 deps/（出处见 deps/README.md）
+    探测依据：宿主模式下 ../..QuickLook.Common 一定存在
+  -->
+  <PropertyGroup>
+    <QLRepoRoot>$(MSBuildThisFileDirectory)</QLRepoRoot>
+    <QLHostMode Condition="Exists('$(QLRepoRoot)..\..\QuickLook.Common\QuickLook.Common.csproj')">true</QLHostMode>
+    <QLHostMode Condition="'$(QLHostMode)' != 'true'">false</QLHostMode>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(QLHostMode)' == 'true'">
+    <QLCommonProject>$(QLRepoRoot)..\..\QuickLook.Common\QuickLook.Common.csproj</QLCommonProject>
+    <QLHtmlViewerProject>$(QLRepoRoot)..\QuickLook.Plugin.HtmlViewer\QuickLook.Plugin.HtmlViewer.csproj</QLHtmlViewerProject>
+    <QLBuildOutput>$(QLRepoRoot)..\..\Build\</QLBuildOutput>
+    <QLGitVersionFile>$(QLRepoRoot)..\..\GitVersion.cs</QLGitVersionFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(QLHostMode)' != 'true'">
+    <QLCommonProject>$(QLRepoRoot)deps\QuickLook.Common\QuickLook.Common.csproj</QLCommonProject>
+    <QLHtmlViewerProject>$(QLRepoRoot)deps\QuickLook.Plugin\QuickLook.Plugin.HtmlViewer\QuickLook.Plugin.HtmlViewer.csproj</QLHtmlViewerProject>
+    <QLBuildOutput>$(QLRepoRoot)build\</QLBuildOutput>
+    <QLGitVersionFile>$(QLRepoRoot)version\GitVersion.cs</QLGitVersionFile>
+  </PropertyGroup>
+</Project>
