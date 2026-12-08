@@ -1,4 +1,4 @@
-﻿# OCR 识别率提升方案（当前瓶颈与改造顺序）
+# OCR 识别率提升方案（当前瓶颈与改造顺序）
 
 面向 v0.5 的实现：ImagePanel.PerformOcrAsync → WindowsOcrEngine.RecognizeTextAsync
 → OcrEngine.RecognizeAsync（Windows.Media.Ocr）。目标是先提升召回，再谈选择体验。
@@ -14,8 +14,9 @@
 
 | 编号 | 问题 | 证据 | 后果 |
 |---|---|---|---|
+| R0 | 抓屏链路先被 WPF Linear 缩放毁过一次 | ImagePanel.xaml.cs:55 默认 _renderMode = BitmapScalingMode.Linear，绑定到 viewPanelImage（ImagePanel.xaml:69）；PerformOcrAsync 再固定放大 2x | 原图先被 Linear 降采样（缩小时混叠、笔画粘连），再用 2x 把糊放大。OCR 拿到的图比原图差若干档。正解是绕开屏幕，用 WIC BitmapScaler + Fant 从原图重采样 |
 | R1 | 输入是显示画面而不是原图 | PerformOcrAsync 渲染 viewPanel；_originalSource 拿到后从不用 | 「适应窗口」时文字像素被整倍率缩掉（4000px 截图显示成 800px，字高 28px → 5px，WinOCR 直接丢失）；工具栏与遮罩还引入噪声 |
-| R2 | 识别语言选错 | 引擎初始化取 FirstOrDefault(StartsWith("en"))；PreferredLanguage 默认 "en" | 中文图用英文识别器，整段丢失或乱码；language 参数只有命中 _supportedLanguages 才生效 |
+| R2 | 语言策略写死英文（本机侥幸没踩中） | 初始化取 FirstOrDefault(StartsWith("en"))，PreferredLanguage 默认 "en"。实测本机 AvailableRecognizerLanguages 只有 zh-Hans-CN，回退 First() 恰好选中中文识别器 | 本机不是主因；换一台装了多语言包的机器，回退顺序会把英文挑走，中文图立刻崩。语言要显式策略而不是靠运气 |
 | R3 | 零预处理 | 除固定 2x 外无灰度/对比度/锐化/倍率自适应 | 低对比浅灰字、暗底白字、抗锯齿小字全废 |
 | R4 | 大图不分块，限制形同虚设 | LiveTextSettings.MaxImageSize（默认 2048）从未被引用 | 长边过大的图易抛异常，被 catch 静默吞成空列表 → 表现为「一个词都没识别出来」 |
 | R5 | 失败与质量都不可见 | Confidence 硬编码 1.0；异常只 Debug.WriteLine | MinConfidence 过滤无效；无法区分「真没字」与「识别失败」 |
@@ -61,3 +62,29 @@
 - 图集至少覆盖：① 中文屏幕截图 1920×1080；② 同图缩到 800px；③ 暗底白字终端截图；④ 4000px 长图；⑤ 中英混排文档照；
 - 门槛：②③④ 当前为 0 或接近 0 的用例必须出词；① 词数召回相对 v0.5 基线 ≥ +30%；⑤ 中文段落不再整句丢字；
 - 每项改动独立提交，附 before/after 的 bench 输出。
+
+## 五、引擎本身的上限与换后端判据
+
+Windows.Media.Ocr 是微软为「屏幕取词」场景训练的：PowerToys Text Extractor（Win+Shift+T）与放大镜都以它作底座。印刷体、水平排布、字高足够、对比正常的截图与扫描件上，它并不弱。硬边界是：
+
+- 不返回置信度，OcrWord 只有 Text 与 BoundingRect，后处理分数只能自造；
+- 不做倾斜校正、版面与表格分析、竖排；一个识别器一种语言，中英混排各自偏科；
+- 受 OcrEngine.MaxImageDimension 限制，超大图必须自行分块；
+- 精度随字高衰减很陡：24px 是可用起点，12px 以下基本只出噪声。
+
+所以顺序是：先修链路（R0/R1/R4），再谈换后端。修完仍不达标的场景——拍照文档倾斜透视、手写、表格结构、极小字、暗底多语种——才是换后端的理由。
+
+### 第二后端候选（必须能在 .NET Framework 4.6.2 进程内跑，不引 Python）
+
+| 引擎 | 形态 | 中文 | 置信度 | 代价 |
+|---|---|---|---|---|
+| Windows.Media.Ocr | 系统内置 | 取决于已装 OCR 语言包 | 无 | 零依赖零体积，即当前实现 |
+| Tesseract 5（Tesseract NuGet） | 本地，native x86/x64 | 需 chi_sim traineddata，中等 | 有 | Apache-2，模型几 MB，预处理得自带 |
+| PaddleOCR / RapidOCR（ONNX Runtime） | 本地，Det+Rec(+Cls) | 开源第一梯队 | 有 | Apache-2，模型 15~30 MB，CPU 单图数百 ms 到 2s |
+| Azure AI Vision Read 3.x | 云 | 好 | 有 | 计费，图片出网 |
+
+落地方式：IOcrEngine 接口现成，加一个 LiveText/OcrEngineFactory，按设置 OcrBackend = winocr / tesseract / rapidocr 分派，WinOCR 保留为零依赖兜底。
+
+### 判据
+
+同一批样张三后端各跑一遍，记录词数、CER、耗时、峰值内存。只有修完链路后 WinOCR 仍在关键样张上低于可用线（人工判读：目标段落能出词、乱码率可接受），才引入 PaddleOCR 后端。
