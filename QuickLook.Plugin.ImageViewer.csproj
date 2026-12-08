@@ -143,6 +143,8 @@
 
     <ItemGroup>
         <Compile Remove="deps\**" />
+        <Compile Remove="tools\**" />
+        <Page Remove="tools\**\*.xaml" />
         <Compile Remove="version\**\*.cs" />
         <None Remove="deps\**" />
         <Page Remove="deps\**\*.xaml" />
