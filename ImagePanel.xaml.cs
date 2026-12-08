@@ -1,4 +1,4 @@
-﻿// Copyright © 2017-2025 QL-Win Contributors
+// Copyright © 2017-2025 QL-Win Contributors
 //
 // This file is part of QuickLook program.
 //
@@ -403,6 +403,8 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
     {
         _rotationAngle = (_rotationAngle + 90) % 360;
         ApplyTransformations();
+        InvalidateOcr();
+        if (IsLiveTextEnabled) _ = PerformOcrAsync(true);
     }
 
     private void OnSaveAsOnClick(object sender, RoutedEventArgs e)
@@ -711,7 +713,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
 
             Debug.WriteLine($"FireZoomChangedEvent fired: {Thread.CurrentThread.ManagedThreadId}");
 
-            Dispatcher.BeginInvoke(new Action(() => ZoomChanged?.Invoke(this, EventArgs.Empty)),
+            Dispatcher.BeginInvoke(new Action(() => { ZoomChanged?.Invoke(this, EventArgs.Empty); RemapOcrOverlay(); }),
                 DispatcherPriority.Background);
         });
     }
@@ -788,69 +790,9 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         }
     }
 
-    private async Task PerformOcrAsync()
-    {
-        if (_ocrEngine == null || IsOcrProcessing)
-            return;
+    // v0.5 的抓屏识别实现在 v0.6 已整体删除：见 ImagePanel.LiveText.cs
 
-        if (viewPanel == null)
-            return;
 
-        // Define a scale factor for higher resolution capture
-        const double scaleFactor = 2.0;
-        var scaledWidth = (int)(viewPanel.ActualWidth * scaleFactor);
-        var scaledHeight = (int)(viewPanel.ActualHeight * scaleFactor);
-
-        // Capture the current view of the panel at a higher resolution
-        var renderTargetBitmap = new RenderTargetBitmap(scaledWidth, scaledHeight, 96 * scaleFactor, 96 * scaleFactor, PixelFormats.Pbgra32);
-        renderTargetBitmap.Render(viewPanel);
-
-        var source = renderTargetBitmap;
-
-        try
-        {
-            IsOcrProcessing = true;
-            CancelOcr();
-            _ocrCancellationTokenSource = new CancellationTokenSource();
-
-            var textRegions = await _ocrEngine.RecognizeTextAsync(source, _liveTextSettings.PreferredLanguage, _ocrCancellationTokenSource.Token);
-
-            if (!_ocrCancellationTokenSource.Token.IsCancellationRequested)
-            {
-                // Filter by confidence threshold and scale back the coordinates
-                var scaledRegions = textRegions
-                    .Where(r => r.Confidence >= _liveTextSettings.MinConfidence)
-                    .Select(r =>
-                    {
-                        r.BoundingBox = new Rect(
-                            r.BoundingBox.X / scaleFactor,
-                            r.BoundingBox.Y / scaleFactor,
-                            r.BoundingBox.Width / scaleFactor,
-                            r.BoundingBox.Height / scaleFactor
-                        );
-                        return r;
-                    }).ToList();
-
-                // Update the overlay with recognized text
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    liveTextOverlay.TextRegions = scaledRegions;
-                });
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // OCR was cancelled, this is expected
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"OCR failed: {ex.Message}");
-        }
-        finally
-        {
-            IsOcrProcessing = false;
-        }
-    }
 
     private void CancelOcr()
     {

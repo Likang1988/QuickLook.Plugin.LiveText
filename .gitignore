@@ -9,6 +9,9 @@ deps/Build/
 .idea/
 *.nupkg
 TestResults/
+tools/ocr-bench/samples*/
+tools/ocr-bench/bench-out/
+dist/
 
 # NuGet
 packages/
