@@ -131,6 +131,19 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         /// <summary>
         /// 隐藏状态指示器
         /// </summary>
+        /// <summary>给键盘焦点在宿主面板上的场景用（PDF 面板）：全选/取消/复制。</summary>
+        public void SelectAllText() => _selectionManager.SelectAll();
+
+        public void CancelTextSelection() => _selectionManager.CancelSelection();
+
+        public bool HasTextSelection => _selectionManager.HasSelection;
+
+        public void CopySelectedText()
+        {
+            var text = _selectionManager.GetSelectedText();
+            if (!string.IsNullOrEmpty(text)) _selectionManager.CopyTextToClipboard(text);
+        }
+
         public void HideStatus()
         {
             StatusIndicator.Visibility = Visibility.Collapsed;

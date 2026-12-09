@@ -27,3 +27,4 @@ packages/
 [Tt]humbs.db
 [Dd]esktop.ini
 *.DS_Store
+deps/pdfium/pdfium.dll

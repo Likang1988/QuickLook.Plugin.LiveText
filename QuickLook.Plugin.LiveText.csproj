@@ -141,8 +141,8 @@
         </ProjectReference>
     </ItemGroup>
 
-    <!-- 注意：宿主 QuickLook 4.5 的 PE 是 0x014c（按 32 位运行），插件必须保持 AnyCPU；
-         OneOCR 仅 x64，因此它不能进程内加载，需要走独立 x64 辅助进程。 -->
+    <!-- 宿主 QuickLook（AnyCPU 宿主）在 64 位 Windows 上以 x64 进程运行（会加载 QuickLook.Native64.dll），
+         插件保持 AnyCPU 即可随宿主 JIT 成 x64，OneOCR/pdfium 都能进程内加载。 -->
 
     <ItemGroup>
         <Compile Remove="deps\**" />
@@ -156,6 +156,16 @@
         <Compile Include="$(QLGitVersionFile)">
             <Link>Properties\GitVersion.cs</Link>
         </Compile>
+    </ItemGroup>
+
+    <!-- PDF 渲染依赖的 pdfium 原生库（deps/pdfium/pdfium.dll，二进制不入库；见 scripts/fetch-pdfium.ps1）。
+         必须放在上面 None Remove="deps\**" 之后，否则会被移除。 -->
+    <ItemGroup>
+        <None Remove="deps\pdfium\pdfium.dll" />
+        <None Include="deps\pdfium\pdfium.dll" Condition="Exists('deps\pdfium\pdfium.dll')">
+            <Link>pdfium.dll</Link>
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
     </ItemGroup>
 
 </Project>

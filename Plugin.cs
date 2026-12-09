@@ -18,6 +18,7 @@
 using QuickLook.Common.Helpers;
 using QuickLook.Common.Plugin;
 using QuickLook.Plugin.ImageViewer.AnimatedImage.Providers;
+using QuickLook.Plugin.ImageViewer.LiveText.Pdf;
 using QuickLook.Plugin.ImageViewer.Webview;
 using System;
 using System.Collections.Generic;
@@ -56,6 +57,7 @@ public class Plugin : IViewer
     ]);
 
     private ImagePanel _ip;
+    private PdfLiveTextPanel _ipPdf;
     private MetaProvider _meta;
 
     private IWebImagePanel _ipWeb;
@@ -107,15 +109,62 @@ public class Plugin : IViewer
         if (WebHandler.TryCanHandle(path))
             return true;
 
+        // PDF 由本插件接管：文本层直接可复制，扫描页走 OCR
+        if (IsPdfFile(path))
+            return true;
+
         // Disabled due mishandling text file types e.g., "*.config".
         // Only check extension for well known image and animated image types.
         return !Directory.Exists(path) && WellKnownExtensions.Any(ext => path.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>扩展名 + 文件头双重判断，避免把改名的非 PDF 文件当 PDF 打开。</summary>
+    private static bool IsPdfFile(string path)
+    {
+        if (string.IsNullOrEmpty(path) || !path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            return false;
+        try
+        {
+            using (var fs = File.OpenRead(path))
+            {
+                var buf = new byte[1024];
+                var read = fs.Read(buf, 0, buf.Length);
+                for (var i = 0; i + 3 < read; i++)
+                {
+                    if (buf[i] == (byte)'%' && buf[i + 1] == (byte)'P' && buf[i + 2] == (byte)'D' && buf[i + 3] == (byte)'F')
+                        return true;
+                }
+            }
+        }
+        catch
+        {
+            // 读不到就当不是 PDF
+        }
+        return false;
     }
 
     public void Prepare(string path, ContextObject context)
     {
         if (WebHandler.TryPrepare(path, context, out _metaWeb))
             return;
+
+        if (IsPdfFile(path))
+        {
+            try
+            {
+                using (var doc = PdfiumDocument.Open(path))
+                {
+                    var pageSize = doc.GetPageSize(0);
+                    context.SetPreferredSizeFit(pageSize, 0.8d);
+                }
+            }
+            catch
+            {
+                context.PreferredSize = new Size(800, 1000);
+            }
+            context.Theme = (Themes)SettingHelper.Get("LastTheme", 1, "QuickLook.Plugin.ImageViewer");
+            return;
+        }
 
         _meta = new MetaProvider(path);
 
@@ -133,6 +182,15 @@ public class Plugin : IViewer
     {
         if (WebHandler.TryView(path, context, _metaWeb, out _ipWeb))
             return;
+
+        if (IsPdfFile(path))
+        {
+            _ipPdf = new PdfLiveTextPanel(context, path);
+            context.ViewerContent = _ipPdf;
+            context.Title = Path.GetFileName(path);
+            context.IsBusy = true;
+            return;
+        }
 
         _ip = new ImagePanel(context, _meta);
         var size = _meta.GetSize();
@@ -157,6 +215,9 @@ public class Plugin : IViewer
 
         _ip?.Dispose();
         _ip = null;
+
+        _ipPdf?.Dispose();
+        _ipPdf = null;
 
         _ipWeb?.Dispose();
         _ipWeb = null;
