@@ -102,10 +102,7 @@
                           PreviewMouseWheel="OnPageWheel">
                 <Grid x:Name="pageHost" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8">
                     <Grid.LayoutTransform>
-                        <TransformGroup>
-                            <ScaleTransform x:Name="pageScale" ScaleX="1" ScaleY="1" />
-                            <RotateTransform x:Name="pageRotate" Angle="0" />
-                        </TransformGroup>
+                        <ScaleTransform x:Name="pageScale" ScaleX="1" ScaleY="1" />
                     </Grid.LayoutTransform>
                     <Image x:Name="pageImage" RenderOptions.BitmapScalingMode="HighQuality" Stretch="None" />
                     <liveText:LiveTextOverlay x:Name="liveTextOverlay"

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using QuickLook.Common.Plugin;
 using QuickLook.Plugin.ImageViewer.LiveText;
@@ -17,13 +18,13 @@ namespace QuickLook.Plugin.ImageViewer
 {
     /// <summary>
     /// PDF 实况文本面板：pdfium 渲染页面，文本层直接转词级区域；扫描页（无文本层）退回 OneOCR。
-    /// 交互对齐原 PDFViewer：左侧缩略图导航、滚轮翻页、Ctrl+滚轮缩放、页面内拖选复制。
-    /// 缩放用 LayoutTransform，区域坐标与页面位图同空间，无需重映射。
+    /// 交互对齐原 PDFViewer：左侧缩略图导航、滚轮翻页、Ctrl+滚轮缩放、旋转、页面内拖选复制。
+    /// 旋转在托管层完成（位图 + 文本区域一起转），避免 LayoutTransform 旋转在 ScrollViewer 里产生 NaN 测量。
     /// </summary>
     public partial class PdfLiveTextPanel : UserControl, IDisposable
     {
         private const double RenderPxPerPoint = 2.0;   // 正文按 144 DPI 渲染
-        private const double ThumbWidth = 104;         // 缩略图目标宽度（DIP）
+        private const double ThumbWidth = 92;
         private const double MinZoom = 0.25;
         private const double MaxZoom = 4.0;
 
@@ -36,11 +37,12 @@ namespace QuickLook.Plugin.ImageViewer
         private readonly HashSet<int> _thumbLoading = new HashSet<int>();
         private PdfiumDocument _document;
         private int _pageIndex;
+        private int _rotation;          // 0..3，每单位 90° 顺时针
         private double _zoom = 1.0;
         private bool _loading;
         private bool _suppressSelection;
         private bool _autoFit = true;
-        private int _rotation;
+        private bool _toolbarVisible;
 
         public PdfLiveTextPanel(ContextObject context, string path)
         {
@@ -58,7 +60,12 @@ namespace QuickLook.Plugin.ImageViewer
             KeyDown += OnKeyDown;
             MouseMove += OnToolbarHover;
             MouseLeave += (s, e) => SetToolbarVisible(false);
-            pageScroll.SizeChanged += (s, e) => { if (_autoFit) FitToWidth(); };
+            pageScroll.SizeChanged += (s, e) =>
+            {
+                if (!_autoFit) return;
+                // 布局过程中改 LayoutTransform 会触发重入测量，延后到布局完成
+                Dispatcher.BeginInvoke(new Action(FitToWidth), System.Windows.Threading.DispatcherPriority.Background);
+            };
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -89,36 +96,46 @@ namespace QuickLook.Plugin.ImageViewer
             {
                 _pageIndex = index;
                 var data = await Task.Run(() => _document.RenderPage(index, RenderPxPerPoint));
-                var bitmap = data.ToBitmapSource();
-                pageImage.Source = bitmap;
-                pageImage.Width = data.Width;
-                pageImage.Height = data.Height;
-                liveTextOverlay.Width = data.Width;
-                liveTextOverlay.Height = data.Height;
-                liveTextOverlay.Visibility = Visibility.Visible;
-                liveTextOverlay.IsHitTestVisible = true;
+                var unrotated = data.ToBitmapSource();
 
                 var kind = "文本层";
-                List<TextRegion> regions = data.Regions;
-                if (!data.HasTextLayer)
+                List<TextRegion> regions;
+                if (data.HasTextLayer)
+                {
+                    regions = data.Regions;
+                }
+                else
                 {
                     kind = "OCR";
-                    if (!_pageRegionCache.TryGetValue(index, out regions) || regions == null || regions.Count == 0)
+                    if (!_pageRegionCache.TryGetValue(index, out regions) || regions == null)
                     {
-                        regions = await RecognizePageAsync(bitmap);
+                        regions = await RecognizePageAsync(unrotated);
                         _pageRegionCache[index] = regions;
                     }
                 }
 
-                liveTextOverlay.TextRegions = regions;
-                statusText.Text = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + regions.Count + " 处";
+                // 旋转：位图与区域一起转（坐标系一致，选区仍然准确）
+                var quarter = _rotation % 4;
+                var bitmap = RotateBitmap(unrotated, quarter, out var width, out var height);
+                var rotatedRegions = RotateRegions(regions, quarter, data.Width, data.Height);
+
+                pageImage.Source = bitmap;
+                pageImage.Width = width;
+                pageImage.Height = height;
+                liveTextOverlay.Width = width;
+                liveTextOverlay.Height = height;
+                liveTextOverlay.Visibility = Visibility.Visible;
+                liveTextOverlay.IsHitTestVisible = true;
+                liveTextOverlay.TextRegions = rotatedRegions;
+
+                statusText.Text = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处";
 
                 _suppressSelection = true;
                 thumbList.SelectedIndex = index;
                 thumbList.ScrollIntoView(thumbList.SelectedItem);
                 _suppressSelection = false;
 
-                FitToWidth();
+                if (_autoFit) FitToWidth();
             }
             catch (Exception ex)
             {
@@ -148,10 +165,60 @@ namespace QuickLook.Plugin.ImageViewer
             }
         }
 
+        private static BitmapSource RotateBitmap(BitmapSource source, int quarter, out int width, out int height)
+        {
+            width = source.PixelWidth;
+            height = source.PixelHeight;
+            if (quarter % 4 == 0) return source;
+            var rotate = new RotateTransform(90 * (quarter % 4));
+            var rotated = new TransformedBitmap(source, rotate);
+            rotated.Freeze();
+            width = rotated.PixelWidth;
+            height = rotated.PixelHeight;
+            return rotated;
+        }
+
+        /// <summary>把未旋转坐标系下的文本区域变换到旋转后的位图坐标。</summary>
+        private static List<TextRegion> RotateRegions(List<TextRegion> regions, int quarter, double width, double height)
+        {
+            if (regions == null) return new List<TextRegion>();
+            if (quarter % 4 == 0) return regions;
+            var result = new List<TextRegion>(regions.Count);
+            foreach (var r in regions)
+            {
+                var b = r.BoundingBox;
+                double x, y;
+                switch (quarter % 4)
+                {
+                    case 1: // 90° CW: (x,y) -> (H - y, x)
+                        x = height - b.Bottom;
+                        y = b.Left;
+                        break;
+                    case 2: // 180°
+                        x = width - b.Right;
+                        y = height - b.Bottom;
+                        break;
+                    default: // 270°
+                        x = b.Top;
+                        y = width - b.Right;
+                        break;
+                }
+                var nb = quarter % 2 == 0
+                    ? new Rect(x, y, b.Width, b.Height)
+                    : new Rect(x, y, b.Height, b.Width);
+                result.Add(new TextRegion(r.Text, nb, r.Confidence)
+                {
+                    LineIndex = r.LineIndex,
+                    WordIndex = r.WordIndex
+                });
+            }
+            return result;
+        }
+
         /// <summary>缩略图进入视口才渲染（列表虚拟化 + 缓存）。</summary>
         private async void OnThumbLoaded(object sender, RoutedEventArgs e)
         {
-            var thumb = (sender as Image)?.DataContext as PageThumb;
+            var thumb = (sender as System.Windows.Controls.Image)?.DataContext as PageThumb;
             if (thumb == null || thumb.Thumb != null || _document == null) return;
             if (!_thumbLoading.Add(thumb.Index)) return;
             try
@@ -200,22 +267,30 @@ namespace QuickLook.Plugin.ImageViewer
 
         private void FitToWidth()
         {
-            if (pageImage.Width <= 0 || pageImage.Height <= 0 || pageScroll.ActualWidth <= 0) return;
-            // 旋转 90/270 后，横轴占的是页面高度
-            var contentWidth = _rotation % 180 == 0 ? pageImage.Width : pageImage.Height;
-            var available = Math.Max(50, pageScroll.ActualWidth - 24);
-            SetZoom(Math.Max(MinZoom, Math.Min(MaxZoom, available / contentWidth)));
+            // 注意：图片尚未加载时 pageImage.Width 是 NaN，NaN 参与比例计算会把
+            // ScaleTransform 设成 NaN，导致 WPF 测量直接抛"DesiredSize 为 NaN"
+            var width = pageImage.Width;
+            var available = pageScroll.ActualWidth;
+            if (double.IsNaN(width) || double.IsNaN(available) || width <= 0 || available <= 0) return;
+            SetZoom(Math.Max(MinZoom, Math.Min(MaxZoom, Math.Max(50, available - 24) / width)));
         }
 
-        private void SetRotation(int degrees)
+        private void SetZoom(double zoom)
         {
-            _rotation = ((degrees % 360) + 360) % 360;
-            pageRotate.Angle = _rotation;
-            if (_autoFit) Dispatcher.BeginInvoke(new Action(FitToWidth), System.Windows.Threading.DispatcherPriority.Loaded);
+            if (double.IsNaN(zoom) || zoom <= 0) return;
+            _zoom = Math.Max(MinZoom, Math.Min(MaxZoom, zoom));
+            pageScale.ScaleX = _zoom;
+            pageScale.ScaleY = _zoom;
         }
 
-        private void OnRotateLeft(object sender, RoutedEventArgs e) => SetRotation(_rotation - 90);
-        private void OnRotateRight(object sender, RoutedEventArgs e) => SetRotation(_rotation + 90);
+        private void SetRotation(int quarter)
+        {
+            _rotation = ((quarter % 4) + 4) % 4;
+            _ = LoadPageAsync(_pageIndex);
+        }
+
+        private void OnRotateLeft(object sender, RoutedEventArgs e) => SetRotation(_rotation - 1);
+        private void OnRotateRight(object sender, RoutedEventArgs e) => SetRotation(_rotation + 1);
 
         private void OnToolbarHover(object sender, MouseEventArgs e)
         {
@@ -226,8 +301,6 @@ namespace QuickLook.Plugin.ImageViewer
             SetToolbarVisible(inside);
         }
 
-        private bool _toolbarVisible;
-
         private void SetToolbarVisible(bool show)
         {
             if (toolbar == null || _toolbarVisible == show) return;
@@ -235,13 +308,6 @@ namespace QuickLook.Plugin.ImageViewer
             var duration = TimeSpan.FromMilliseconds(show ? 120 : 220);
             toolbar.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(show ? 1d : 0d, duration));
             toolbar.IsHitTestVisible = show;
-        }
-
-        private void SetZoom(double zoom)
-        {
-            _zoom = Math.Max(MinZoom, Math.Min(MaxZoom, zoom));
-            pageScale.ScaleX = _zoom;
-            pageScale.ScaleY = _zoom;
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)
@@ -260,11 +326,13 @@ namespace QuickLook.Plugin.ImageViewer
                         return;
                     case Key.OemPlus:
                     case Key.Add:
+                        _autoFit = false;
                         SetZoom(_zoom * 1.1);
                         e.Handled = true;
                         return;
                     case Key.OemMinus:
                     case Key.Subtract:
+                        _autoFit = false;
                         SetZoom(_zoom / 1.1);
                         e.Handled = true;
                         return;
@@ -302,9 +370,6 @@ namespace QuickLook.Plugin.ImageViewer
                     break;
             }
         }
-
-        private void OnPrevPage(object sender, RoutedEventArgs e) => _ = LoadPageAsync(_pageIndex - 1);
-        private void OnNextPage(object sender, RoutedEventArgs e) => _ = LoadPageAsync(_pageIndex + 1);
 
         public void Dispose()
         {

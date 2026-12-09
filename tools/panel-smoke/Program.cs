@@ -46,8 +46,21 @@ namespace PanelSmoke
             };
             window.Show();
 
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
-            timer.Tick += (s, e) => { timer.Stop(); Dispatcher.CurrentDispatcher.InvokeShutdown(); };
+            var phase = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            timer.Tick += (s, e) =>
+            {
+                phase++;
+                if (phase == 1)
+                {
+                    // 点一次顺时针旋转，验证位图/区域一起转且不崩
+                    var rotate = panel.FindName("buttonRotateRight") as Button;
+                    rotate?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    return;
+                }
+                timer.Stop();
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            };
             timer.Start();
             Dispatcher.Run();
 
@@ -74,7 +87,9 @@ namespace PanelSmoke
                 }
             }
             var list = GetField<ListBox>(panel, "thumbList");
+            var rail = GetField<Border>(panel, "thumbRail");
             Console.WriteLine("thumbsTotal=" + total + " thumbsRendered=" + rendered + " selected=" + (list?.SelectedIndex ?? -1));
+            Console.WriteLine("rail=" + (rail?.Visibility.ToString() ?? "null") + " rotated=" + src?.PixelWidth + "x" + src?.PixelHeight);
             window.Close();
             app.Shutdown();
             return src != null && (overlay?.TextRegions?.Count ?? 0) >= 0 ? 0 : 4;
