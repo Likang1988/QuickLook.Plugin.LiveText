@@ -185,22 +185,54 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public List<Rect> GetSelectionRectangles()
         {
             var list = new List<Rect>();
+            Rect? current = null;
+            var currentLine = int.MinValue;
+
             foreach (var seg in Segments())
             {
                 var box = seg.Item1.BoundingBox;
                 var len = Math.Max(1, Len(seg.Item1));
                 var from = seg.Item2;
                 var to = seg.Item3;
+
+                Rect piece;
                 if (from == 0 && to >= len)
                 {
-                    list.Add(box);
+                    piece = box;
+                }
+                else
+                {
+                    var x0 = box.X + box.Width * from / len;
+                    var x1 = box.X + box.Width * to / len;
+                    if (x1 - x0 <= 0.5) continue;
+                    piece = new Rect(x0, box.Y, x1 - x0, box.Height);
+                }
+
+                if (current == null || seg.Item1.LineIndex != currentLine)
+                {
+                    if (current != null) list.Add(current.Value);
+                    current = piece;
+                    currentLine = seg.Item1.LineIndex;
                     continue;
                 }
-                var x0 = box.X + box.Width * from / len;
-                var x1 = box.X + box.Width * to / len;
-                if (x1 - x0 <= 0.5) continue;
-                list.Add(new Rect(x0, box.Y, x1 - x0, box.Height));
+
+                // 同一行的相邻词：间距小于约半个字高就并成一条连续高亮，
+                // 否则词与词之间会留下白缝（文字选择的观感应该是整段连续）
+                var gap = piece.Left - current.Value.Right;
+                // 实测同句词间距 p99≈0.69×字高，表格列间距 ≥1.16×字高 → 取 0.75 分隔
+                var maxGap = Math.Max(2, current.Value.Height * 0.75);
+                var maxOverlap = Math.Max(4, current.Value.Height);
+                if (gap <= maxGap && gap >= -maxOverlap)
+                {
+                    current = Rect.Union(current.Value, piece);
+                }
+                else
+                {
+                    list.Add(current.Value);
+                    current = piece;
+                }
             }
+            if (current != null) list.Add(current.Value);
             return list;
         }
 

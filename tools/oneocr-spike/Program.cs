@@ -59,6 +59,7 @@ namespace OneOcrSpike
 
     internal static class Program
     {
+        private static readonly List<float> Gaps = new List<float>();
         private const string ModelKey = "kj)TGtrK>f]b[Piow.gU+nC@s\"\"\"\"\"\"4";
 
         private static int Main(string[] args)
@@ -98,6 +99,11 @@ namespace OneOcrSpike
                 if (po != 0) Native.ReleaseOcrProcessOptions(po);
                 if (pipeline != 0) Native.ReleaseOcrPipeline(pipeline);
                 if (init != 0) Native.ReleaseOcrInitOptions(init);
+            }
+            if (Gaps.Count > 0)
+            {
+                Gaps.Sort();
+                Console.WriteLine(string.Format("gap/lineHeight: n={0} p10={1:0.00} p50={2:0.00} p90={3:0.00} p99={4:0.00} max={5:0.00}", Gaps.Count, Gaps[Gaps.Count / 10], Gaps[Gaps.Count / 2], Gaps[Gaps.Count * 9 / 10], Gaps[Math.Min(Gaps.Count - 1, Gaps.Count * 99 / 100)], Gaps[Gaps.Count - 1]));
             }
             return 0;
         }
@@ -151,6 +157,12 @@ namespace OneOcrSpike
                             for (ulong wi = 0; wi < wc; wi++) { long wh; float wcf; if (Native.GetOcrWord(line, wi, out wh) == 0 && Native.GetOcrWordConfidence(wh, out wcf) == 0) { wsum += wcf; wcnt++; } }
                             lineObj.Conf = wcnt > 0 ? wsum / wcnt : (st2 == 0 ? conf : -1f);
                             lineObj.Words = "" + wcnt;
+                            {
+                                var boxes = new List<float[]>();
+                                for (ulong wi2 = 0; wi2 < wc; wi2++) { long wh2; IntPtr wb2; if (Native.GetOcrWord(line, wi2, out wh2) != 0) continue; if (Native.GetOcrWordBoundingBox(wh2, out wb2) != 0 || wb2 == IntPtr.Zero) continue; var bb = (BBox)Marshal.PtrToStructure(wb2, typeof(BBox)); boxes.Add(new[] { Math.Min(bb.x1, bb.x4), Math.Min(bb.y1, bb.y2), Math.Max(bb.x3, bb.x2), Math.Max(bb.y3, bb.y4) }); }
+                                boxes.Sort((a, b) => a[0].CompareTo(b[0]));
+                                for (int k = 1; k < boxes.Count; k++) { var h = boxes[k][3] - boxes[k][1]; var gap = boxes[k][0] - boxes[k - 1][2]; if (h > 0) Gaps.Add(gap / h); }
+                            }
                             list.Add(lineObj);
                         }
                     }
