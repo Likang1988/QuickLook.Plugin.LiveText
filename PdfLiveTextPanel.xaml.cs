@@ -45,6 +45,8 @@ namespace QuickLook.Plugin.ImageViewer
         private bool _toolbarVisible;
         private string _ocrNote;
         private System.Windows.Threading.DispatcherTimer _statusFadeTimer;
+        private string _lastStatusText;
+        private bool _statusHovered;
 
         public PdfLiveTextPanel(ContextObject context, string path)
         {
@@ -61,7 +63,7 @@ namespace QuickLook.Plugin.ImageViewer
             Loaded += OnLoaded;
             KeyDown += OnKeyDown;
             MouseMove += OnToolbarHover;
-            MouseLeave += (s, e) => SetToolbarVisible(false);
+            MouseLeave += (s, e) => { SetToolbarVisible(false); _statusHovered = false; };
             pageScroll.SizeChanged += (s, e) =>
             {
                 if (!_autoFit) return;
@@ -102,6 +104,7 @@ namespace QuickLook.Plugin.ImageViewer
                 var unrotated = data.ToBitmapSource();
 
                 var kind = "文本层";
+                var usedOcr = false;
                 List<TextRegion> regions;
                 if (data.HasTextLayer)
                 {
@@ -109,12 +112,14 @@ namespace QuickLook.Plugin.ImageViewer
                 }
                 else
                 {
-                    kind = "OCR";
+                    usedOcr = true;
                     if (!_pageRegionCache.TryGetValue(index, out regions) || regions == null)
                     {
                         regions = await RecognizePageAsync(unrotated);
                         _pageRegionCache[index] = regions;
                     }
+                    // 引擎名反映实际所用（回退可能发生在识别内部，故在识别后再取）
+                    kind = EngineLabel(_ocrEngine);
                 }
 
                 // 旋转：位图与区域一起转（坐标系一致，选区仍然准确）
@@ -134,9 +139,9 @@ namespace QuickLook.Plugin.ImageViewer
                 Debug.WriteLine("[LiveText][PDF] 第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处");
 
                 var status = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处";
-                if (kind == "OCR" && rotatedRegions.Count == 0)
-                    ShowPdfStatus(status + (string.IsNullOrEmpty(_ocrNote) ? "" : " —— " + _ocrNote), true);
-                else if (kind == "OCR" && !string.IsNullOrEmpty(_ocrNote))
+                if (usedOcr && rotatedRegions.Count == 0)
+                    ShowPdfStatus(status + (string.IsNullOrEmpty(_ocrNote) ? " —— OCR 未产生结果" : " —— " + _ocrNote), true);
+                else if (usedOcr && !string.IsNullOrEmpty(_ocrNote))
                     ShowPdfStatus(status + " · " + _ocrNote, false);
                 else
                     ShowPdfStatus(status, false);
@@ -169,11 +174,11 @@ namespace QuickLook.Plugin.ImageViewer
                 if (!await _ocrEngine.IsAvailableAsync().ConfigureAwait(false) && _ocrEngine is OneOcrEngine)
                 {
                     _ocrEngine = new WindowsOcrEngine();
-                    _ocrNote = "未找到截图工具 OCR 组件，已回退 Windows OCR";
+                    _ocrNote = "未找到 OneOCR 组件（截图工具），已回退 WinOCR";
                 }
                 if (!await _ocrEngine.IsAvailableAsync().ConfigureAwait(false))
                 {
-                    _ocrNote = _ocrEngine.EngineName + " 不可用（系统未安装可用 OCR 组件）";
+                    _ocrNote = EngineLabel(_ocrEngine) + " 不可用（系统未安装可用 OCR 组件）";
                     return new List<TextRegion>();
                 }
                 var opt = OcrOptions.FromSettings(_settings);
@@ -411,25 +416,57 @@ namespace QuickLook.Plugin.ImageViewer
             toolbar.IsHitTestVisible = show;
         }
 
-        /// <summary>左下角状态徽标：成功信息 2.5 秒淡出（不破坏「画面零变化」），失败原因常驻直到翻页。</summary>
+        /// <summary>识别引擎显示名：状态徽标要区分 OneOCR 与 WinOCR（回退来源）。</summary>
+        private static string EngineLabel(IOcrEngine engine)
+        {
+            if (engine is OneOcrEngine) return "OneOCR";
+            if (engine is WindowsOcrEngine) return "WinOCR";
+            return engine?.EngineName ?? "OCR";
+        }
+
+        /// <summary>左上角状态徽标：显示几秒自动淡出（失败 5 秒、正常 2.5 秒），悬停左上角重现，离开再淡出。</summary>
         private void ShowPdfStatus(string text, bool sticky)
         {
             if (string.IsNullOrEmpty(text) || statusBadge == null) return;
+            _lastStatusText = text;
             statusText.Text = text;
-            statusBadge.Visibility = Visibility.Visible;
-            if (_statusFadeTimer != null)
+            SetStatusOpacity(1d);
+            if (_statusFadeTimer != null) _statusFadeTimer.Stop();
+            _statusFadeTimer = new System.Windows.Threading.DispatcherTimer
             {
-                _statusFadeTimer.Stop();
-                _statusFadeTimer = null;
-            }
-            if (sticky) return;
-            _statusFadeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+                Interval = TimeSpan.FromSeconds(sticky ? 5d : 2.5d)
+            };
             _statusFadeTimer.Tick += (s, e) =>
             {
                 _statusFadeTimer.Stop();
-                statusBadge.Visibility = Visibility.Collapsed;
+                if (!_statusHovered) SetStatusOpacity(0d);
             };
             _statusFadeTimer.Start();
+        }
+
+        private void OnStatusHover(object sender, MouseEventArgs e)
+        {
+            if (statusBadge == null || string.IsNullOrEmpty(_lastStatusText)) return;
+            var p = e.GetPosition(pageArea);
+            var hovered = p.X <= 480d && p.Y <= 48d;
+            if (hovered == _statusHovered) return;
+            _statusHovered = hovered;
+            if (hovered)
+            {
+                if (_statusFadeTimer != null) _statusFadeTimer.Stop();
+                statusText.Text = _lastStatusText;
+                SetStatusOpacity(1d);
+            }
+            else
+            {
+                SetStatusOpacity(0d);
+            }
+        }
+
+        private void SetStatusOpacity(double to)
+        {
+            statusBadge.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(
+                to, TimeSpan.FromMilliseconds(to > 0.5 ? 120 : 250)));
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)

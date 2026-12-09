@@ -154,7 +154,7 @@
         </Border>
 
         <!-- 右侧：页面 + 文本叠加层 -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="1" x:Name="pageArea" MouseMove="OnStatusHover">
             <ScrollViewer x:Name="pageScroll"
                           BorderThickness="0"
                           Focusable="False"
@@ -208,10 +208,10 @@
                 </Button>
             </StackPanel>
 
-            <!-- 左下角状态徽标：成功信息 2.5 秒淡出，失败原因常驻 -->
-            <Border x:Name="statusBadge" Visibility="Collapsed"
-                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                    Margin="10,0,0,10" Background="#99000000" CornerRadius="4"
+            <!-- 左上角状态徽标：显示几秒自动淡出（失败驻留 5 秒），悬停左上角重现 -->
+            <Border x:Name="statusBadge" Opacity="0"
+                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Margin="10,8,0,0" Background="#99000000" CornerRadius="4"
                     Padding="8,4" IsHitTestVisible="False">
                 <TextBlock x:Name="statusText" Foreground="#EAEAEA"
                            FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12"

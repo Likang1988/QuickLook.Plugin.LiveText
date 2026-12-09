@@ -34,7 +34,7 @@
 | 扫描版 PDF（无文本层） | 页面按 144 DPI 渲染 → OneOCR → 词级区域 |
 | 翻页 | 右上角 ◀ ▶、`PageUp/PageDown`、方向键、`Home/End` |
 | 缩放 | 滚轮、`+`/`-`（LayoutTransform 缩放，区域坐标无需重映射） |
-| 状态 | 左下角徽标「第 N/M 页 · 文本层/OCR · 区域数」：成功 2.5 秒淡出，失败（含 OCR 不可用原因）常驻 |
+| 状态 | 左上角徽标「第 N/M 页 · 文本层/OneOCR/WinOCR · 区域数」：几秒后自动淡出（失败驻留 5 秒并写明原因），悬停左上角重现 |
 
 ### 识别质量（同机同图实测，每页 12 行真值）
 
@@ -155,7 +155,7 @@ dotnet build QuickLook.Plugin.LiveText.sln -c Release
 | 预览闪退/回文件信息窗 | 插件目录内是否有 `.bak-*` 同名副本或嵌套 `QuickLook.Plugin\` |
 | PDF 打开报 "pdfium 打不开" | `deps/pdfium/pdfium.dll` 是否随插件部署（dist 里应有 30MB 的 pdfium.dll） |
 | 图片/ PDF 没被本插件接管 | 用 `tools/dispatch-test` 查看 CanHandle 与优先级；确认没有更高的同名插件 |
-| 能预览但选不了字 | 扫描页看面板左下角徽标的失败原因；`%LOCALAPPDATA%\QuickLook\LiveText\oneocr` 三件套（约 110MB，插件从截图工具包自动复制，删了会自愈）缺则确认已装「截图工具」；两引擎都不行会写明原因 |
+| 能预览但选不了字 | 扫描页看左上角状态徽标的失败原因（悬停左上角可重现）；`%LOCALAPPDATA%\QuickLook\LiveText\oneocr` 三件套（约 110MB，插件从截图工具包自动复制，删了会自愈）缺则确认已装「截图工具」；两引擎都不行会写明原因 |
 
 ## 🙏 致谢
 
