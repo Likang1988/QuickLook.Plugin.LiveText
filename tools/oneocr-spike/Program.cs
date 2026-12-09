@@ -45,6 +45,7 @@ namespace OneOcrSpike
         [DllImport(Dll)] public static extern uint GetOcrLine(long result, ulong index, out long line);
         [DllImport(Dll)] public static extern uint GetOcrLineContent(long line, out IntPtr text);
         [DllImport(Dll)] public static extern uint GetOcrLineBoundingBox(long line, out IntPtr bbox);
+        [DllImport(Dll)] public static extern uint GetOcrLineStyle(long line, out int style, out float conf);
         [DllImport(Dll)] public static extern uint GetOcrLineWordCount(long line, out ulong count);
         [DllImport(Dll)] public static extern uint GetOcrWord(long line, ulong index, out long word);
         [DllImport(Dll)] public static extern uint GetOcrWordContent(long word, out IntPtr text);
@@ -86,7 +87,8 @@ namespace OneOcrSpike
                     var lines = Run(pipeline, po, f);
                     t.Stop();
                     var chars = lines.Sum(x => x.Text.Length);
-                    Console.WriteLine(string.Format("{0}: lines={1} chars={2} {3}ms", Path.GetFileName(f), lines.Count, chars, t.ElapsedMilliseconds));
+                    Console.WriteLine(string.Format("{0}: lines={1} chars={2} {3}ms avg-word-conf=[{4}]", Path.GetFileName(f), lines.Count, chars, t.ElapsedMilliseconds,
+                        string.Join(",", lines.Select(x => x.Words + ":" + x.Conf.ToString("0.00")))));
                     File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(f)), Path.GetFileNameWithoutExtension(f) + ".oneocr.txt"),
                         lines.Select(x => x.Text), new UTF8Encoding(false));
                 }
@@ -100,7 +102,7 @@ namespace OneOcrSpike
             return 0;
         }
 
-        private sealed class Line { public string Text; public BBox Box; }
+        private sealed class Line { public string Text; public BBox Box; public float Conf; public string Words; }
 
         private static string PtrToUtf8(IntPtr p)
         {
@@ -140,6 +142,15 @@ namespace OneOcrSpike
                             lineObj.Text = PtrToUtf8(tp);
                             if (Native.GetOcrLineBoundingBox(line, out bp) != 0 || bp == IntPtr.Zero) { }
                             else lineObj.Box = (BBox)Marshal.PtrToStructure(bp, typeof(BBox));
+                            int style;
+                            float conf;
+                            var st2 = Native.GetOcrLineStyle(line, out style, out conf);
+                            ulong wc = 0;
+                            Native.GetOcrLineWordCount(line, out wc);
+                            float wsum = 0; var wcnt = 0;
+                            for (ulong wi = 0; wi < wc; wi++) { long wh; float wcf; if (Native.GetOcrWord(line, wi, out wh) == 0 && Native.GetOcrWordConfidence(wh, out wcf) == 0) { wsum += wcf; wcnt++; } }
+                            lineObj.Conf = wcnt > 0 ? wsum / wcnt : (st2 == 0 ? conf : -1f);
+                            lineObj.Words = "" + wcnt;
                             list.Add(lineObj);
                         }
                     }

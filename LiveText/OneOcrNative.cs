@@ -63,6 +63,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         private delegate uint GetLineBoxFn(long line, out IntPtr box);
         private delegate uint GetLineStyleFn(long line, out int style, out float confidence);
         private delegate uint GetLineWordCountFn(long line, out ulong count);
+        private delegate uint GetWordFn(long line, ulong index, out long word);
+        private delegate uint GetWordConfidenceFn(long word, out float confidence);
         private delegate void ReleaseFn(long handle);
 
         private IntPtr _module;
@@ -76,6 +78,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         private GetLineBoxFn _getLineBox;
         private GetLineStyleFn _getLineStyle;
         private GetLineWordCountFn _getLineWordCount;
+        private GetWordFn _getWord;
+        private GetWordConfidenceFn _getWordConfidence;
         private ReleaseFn _releaseResult;
 
         public string EngineDir { get; private set; }
@@ -94,6 +98,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             _getLineBox = Bind<GetLineBoxFn>("GetOcrLineBoundingBox");
             _getLineStyle = Bind<GetLineStyleFn>("GetOcrLineStyle");
             _getLineWordCount = Bind<GetLineWordCountFn>("GetOcrLineWordCount");
+            _getWord = Bind<GetWordFn>("GetOcrWord");
+            _getWordConfidence = Bind<GetWordConfidenceFn>("GetOcrWordConfidence");
             _releaseResult = Bind<ReleaseFn>("ReleaseOcrResult");
 
             var createInit = Bind<CreateInitOptionsFn>("CreateOcrInitOptions");
@@ -152,10 +158,31 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                         IntPtr box;
                         if (_getLineBox(line, out box) == 0 && box != IntPtr.Zero)
                             item.Box = (OneOcrBox)Marshal.PtrToStructure(box, typeof(OneOcrBox));
-                        int style;
-                        if (_getLineStyle(line, out style, out item.Confidence) != 0) item.Confidence = 0.75f;
-                        ulong wc;
-                        if (_getLineWordCount(line, out wc) == 0) item.WordCount = (int)wc;
+                        // 行样式(手写/印刷)的 confidence 不是识别质量（实测大量行为 0.04），
+                        // 真正可用的是词级置信度，取行内均值。
+                        ulong wc = 0;
+                        _getLineWordCount(line, out wc);
+                        item.WordCount = (int)wc;
+                        float wsum = 0f;
+                        var wcnt = 0;
+                        for (ulong wi = 0; wi < wc; wi++)
+                        {
+                            long wh;
+                            float wcf;
+                            if (_getWord(line, wi, out wh) != 0) continue;
+                            if (_getWordConfidence(wh, out wcf) != 0) continue;
+                            wsum += wcf;
+                            wcnt++;
+                        }
+                        if (wcnt > 0)
+                        {
+                            item.Confidence = wsum / wcnt;
+                        }
+                        else
+                        {
+                            int style;
+                            item.Confidence = _getLineStyle(line, out style, out var sc) == 0 && sc > 0.5f ? sc : 0.9f;
+                        }
                         if (string.IsNullOrWhiteSpace(item.Text)) continue;
                         list.Add(item);
                     }
