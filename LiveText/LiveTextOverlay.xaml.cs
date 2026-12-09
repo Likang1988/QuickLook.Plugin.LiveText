@@ -491,9 +491,13 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             }
             else
             {
+                // 空白处按下不拦截：交给 viewPanel 做图片平移（拖文字选字、拖空白平移）
                 _selectionManager.ClearSelection();
+                HelpTip.Visibility = Visibility.Collapsed;
+                e.Handled = false;
+                return;
             }
-            
+
             HelpTip.Visibility = Visibility.Collapsed;
             e.Handled = true;
         }
