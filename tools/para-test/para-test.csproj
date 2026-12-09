@@ -9,6 +9,6 @@
     <Platforms>x64</Platforms>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\QuickLook.Plugin.ImageViewer.csproj" />
+    <ProjectReference Include="..\..\QuickLook.Plugin.LiveText.csproj" />
   </ItemGroup>
 </Project>

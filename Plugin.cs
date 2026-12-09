@@ -1,4 +1,4 @@
-﻿// Copyright © 2017-2025 QL-Win Contributors
+// Copyright © 2017-2025 QL-Win Contributors
 //
 // This file is part of QuickLook program.
 //
@@ -61,7 +61,8 @@ public class Plugin : IViewer
     private IWebImagePanel _ipWeb;
     private IWebMetaProvider _metaWeb;
 
-    public int Priority => 0;
+    // 第三方接管插件：优先级拉满，图片/PDF 都优先于内置 ImageViewer、PDFViewer
+    public int Priority => int.MaxValue;
 
     public void Init()
     {
