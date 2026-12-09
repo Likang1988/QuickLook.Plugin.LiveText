@@ -327,12 +327,25 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
                 catch { size = 10; }
                 if (size <= 0) size = 10;
 
-                // 换行兜底：字符流里缺换行标记时，用竖向位置判断
-                if (lineChars.Count > 0)
+                // 换行兜底：字符流里缺换行标记时，用竖向位置判断。
+                // 注意：pdfium 在独立文本对象之间会插入零宽空白，字号读数只有 1.0——
+                // 拿它当基准会把同一行的单元格切成各自一行（表格因此拼不出来）。
+                // 所以：空白字符不参与判行，基准取行内最后一个非空白字符。
+                if (lineChars.Count > 0 && !IsWhitespaceChar(ch))
                 {
-                    var last = lineChars[lineChars.Count - 1];
-                    if (Math.Abs((top + bottom) / 2 - (last.Top + last.Bottom) / 2) > size * 0.6)
-                        FlushLine();
+                    PdfChar last = null;
+                    for (var k = lineChars.Count - 1; k >= 0; k--)
+                    {
+                        if (lineChars[k].IsWhitespace) continue;
+                        last = lineChars[k];
+                        break;
+                    }
+                    if (last != null)
+                    {
+                        var refSize = Math.Max(4d, Math.Max(size, last.FontSize));
+                        if (Math.Abs((top + bottom) / 2 - (last.Top + last.Bottom) / 2) > refSize * 0.6)
+                            FlushLine();
+                    }
                 }
 
                 lineChars.Add(new PdfChar
@@ -353,6 +366,9 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         private static bool IsCjk(char c)
             => c >= 0x2E80 && c <= 0x9FFF || c >= 0xF900 && c <= 0xFAFF || c >= 0xFF00 && c <= 0xFFEF
                || c >= 0x3040 && c <= 0x30FF || c >= 0xAC00 && c <= 0xD7AF;
+
+        private static bool IsWhitespaceChar(char c)
+            => char.IsWhiteSpace(c) || c == '\u00A0' || c == '\u3000';
 
         private sealed class PdfChar
         {

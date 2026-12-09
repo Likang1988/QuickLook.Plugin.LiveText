@@ -618,19 +618,6 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 if (!string.IsNullOrEmpty(t)) _selectionManager.CopyTextToClipboard(t);
             };
             contextMenu.Items.Add(paragraphMenuItem);
-
-            // 合并多行复制：所有行并成一段
-            var mergeMenuItem = new MenuItem
-            {
-                Header = "合并多行复制",
-                Icon = new TextBlock { Text = "↩", FontSize = 12 }
-            };
-            mergeMenuItem.Click += (s, e) =>
-            {
-                var t = _selectionManager.GetMergedText();
-                if (!string.IsNullOrEmpty(t)) _selectionManager.CopyTextToClipboard(t);
-            };
-            contextMenu.Items.Add(mergeMenuItem);
             contextMenu.Items.Add(new Separator());
 
             // 全选菜单项

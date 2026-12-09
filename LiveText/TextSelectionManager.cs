@@ -284,6 +284,10 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
         public string GetSelectedText()
         {
+            // 选中的是表格就按列排成 TSV（粘 Excel 直接落格）；否则保持逐行文本
+            var table = TableText.TryFormat(_selected);
+            if (table != null) return table;
+
             var sb = new StringBuilder();
             var prevLine = -1;
             var prevChar = '\0';
@@ -358,6 +362,10 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         /// </summary>
         public string GetSmartParagraphText()
         {
+            // 表格优先：段落重排会把表格行揉成一段，这里先按列排成 TSV
+            var table = TableText.TryFormat(HasSelection ? _selected : _ordered);
+            if (table != null) return table;
+
             var lines = BuildLines(true);
             if (lines.Count == 0) return string.Empty;
 
@@ -404,7 +412,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             return list[Math.Max(0, Math.Min(list.Count - 1, i))];
         }
 
-        /// <summary>合并多行：所有行并成一段（表格/单段落场景）。</summary>
+        /// <summary>合并多行：所有行并成一段（诊断工具 tools/para-test 用到，不在右键菜单里）。</summary>
         public string GetMergedText()
         {
             var lines = BuildLines(true);
