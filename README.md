@@ -7,6 +7,12 @@
 - PDF：**全部接管**——有文本层的用 pdfium 直接读文本（精确、免费），扫描页退回 OCR
 - 通过 `IViewer.Priority = int.MaxValue` 压过内置 `ImageViewer` / `PDFViewer`；两者保留，作为加载失败时的兜底
 
+> **仓库**：本仓库原名 `QuickLook.Plugin.ImageViewer-with-LiveText`，已随插件更名为 **QuickLook.Plugin.LiveText**
+> （GitHub 旧地址会自动重定向；本地目录、程序集、安装目录同名）。
+>
+> - GitHub：<https://github.com/Likang1988/QuickLook.Plugin.LiveText>
+> - Gitea（内网）：<http://192.168.31.2:30000/likang/QuickLook.Plugin.LiveText>
+
 ## ✨ 特性
 
 ### 通用
