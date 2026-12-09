@@ -121,6 +121,10 @@
                         Click="OnRotateLeft" ToolTip="逆时针旋转" />
                 <Button x:Name="buttonRotateRight" Style="{StaticResource PdfIconButton}" Content="&#x21BB;"
                         Margin="6,0,0,0" Click="OnRotateRight" ToolTip="顺时针旋转" />
+                <Button x:Name="buttonCopyPage" Style="{StaticResource PdfIconButton}" Content="&#xE8C8;"
+                        FontFamily="Segoe MDL2 Assets" Margin="6,0,0,0" Click="OnCopyPage" ToolTip="复制当前页为图片（无界面、2 倍分辨率）" />
+                <Button x:Name="buttonSavePage" Style="{StaticResource PdfIconButton}" Content="&#xE74E;"
+                        FontFamily="Segoe MDL2 Assets" Margin="6,0,0,0" Click="OnSavePage" ToolTip="当前页另存为 PNG" />
             </StackPanel>
         </Grid>
     </Grid>

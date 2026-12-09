@@ -89,6 +89,8 @@ namespace PanelSmoke
             var list = GetField<ListBox>(panel, "thumbList");
             var rail = GetField<Border>(panel, "thumbRail");
             var scale = GetField<System.Windows.Media.ScaleTransform>(panel, "pageScale");
+            var copyBtn = panel.FindName("buttonCopyPage") as Button;
+            copyBtn?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Console.WriteLine("thumbsTotal=" + total + " thumbsRendered=" + rendered + " selected=" + (list?.SelectedIndex ?? -1));
             Console.WriteLine("rail=" + (rail?.Visibility.ToString() ?? "null") + " rotated=" + src?.PixelWidth + "x" + src?.PixelHeight + " zoom=" + (scale?.ScaleX ?? -1).ToString("0.000"));
             window.Close();

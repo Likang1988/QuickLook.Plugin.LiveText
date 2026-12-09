@@ -270,10 +270,15 @@ namespace QuickLook.Plugin.ImageViewer
             // 以窗口高度为基准铺满（宽度超出时横向滚动）；
             // 注意：图片尚未加载时 Width/Height 是 NaN，NaN 参与比例计算会把
             // ScaleTransform 设成 NaN，导致 WPF 测量直接抛"DesiredSize 为 NaN"
-            var height = pageImage.Height;
-            var available = pageScroll.ActualHeight;
-            if (double.IsNaN(height) || double.IsNaN(available) || height <= 0 || available <= 0) return;
-            SetZoom(Math.Max(MinZoom, Math.Min(MaxZoom, Math.Max(50, available - 16) / height)));
+            var contentWidth = pageImage.Width;
+            var contentHeight = pageImage.Height;
+            var viewportWidth = pageScroll.ViewportWidth;
+            var viewportHeight = pageScroll.ViewportHeight;
+            if (double.IsNaN(contentWidth) || double.IsNaN(contentHeight) || contentWidth <= 0 || contentHeight <= 0) return;
+            if (double.IsNaN(viewportWidth) || double.IsNaN(viewportHeight) || viewportWidth <= 0 || viewportHeight <= 0) return;
+            // 整页可见：宽高都适配取较小比例，初始不出现滚动条
+            var scale = Math.Min((viewportWidth - 6) / contentWidth, (viewportHeight - 6) / contentHeight);
+            SetZoom(scale);
         }
 
         private void SetZoom(double zoom)
@@ -292,6 +297,73 @@ namespace QuickLook.Plugin.ImageViewer
 
         private void OnRotateLeft(object sender, RoutedEventArgs e) => SetRotation(_rotation - 1);
         private void OnRotateRight(object sender, RoutedEventArgs e) => SetRotation(_rotation + 1);
+
+        /// <summary>把当前页渲染成高分辨率、无界面元素、按当前旋转方向的位图。</summary>
+        private async Task<BitmapSource> RenderCurrentPageImageAsync()
+        {
+            if (_document == null) return null;
+            var index = _pageIndex;
+            var quarter = _rotation % 4;
+            var data = await Task.Run(() => _document.RenderPage(index, RenderPxPerPoint * 2.0));
+            var bitmap = data.ToBitmapSource();
+            bitmap = RotateBitmap(bitmap, quarter, out _, out _);
+            return bitmap;
+        }
+
+        private async void OnCopyPage(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var bitmap = await RenderCurrentPageImageAsync();
+                if (bitmap == null) return;
+                Clipboard.SetImage(bitmap);
+                try
+                {
+                    var png = new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(bitmap));
+                    using (var ms = new System.IO.MemoryStream())
+                    {
+                        png.Save(ms);
+                        ms.Position = 0;
+                        var data = new DataObject();
+                        data.SetData(DataFormats.Bitmap, bitmap);
+                        data.SetData("PNG", ms);
+                        Clipboard.SetDataObject(data, true);
+                    }
+                }
+                catch
+                {
+                    // PNG 附加格式失败时保留 DIB 图片，忽略
+                }
+                Debug.WriteLine("[LiveText][PDF] 已复制第 " + (_pageIndex + 1) + " 页图片 " + bitmap.PixelWidth + "x" + bitmap.PixelHeight);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[LiveText][PDF] 复制页面失败: " + ex.Message);
+            }
+        }
+
+        private async void OnSavePage(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Filter = "PNG Image|*.png",
+                    FileName = (System.IO.Path.GetFileNameWithoutExtension(_path) ?? "page") + "_p" + (_pageIndex + 1) + ".png"
+                };
+                if (dialog.ShowDialog() != true) return;
+                var bitmap = await RenderCurrentPageImageAsync();
+                if (bitmap == null) return;
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var fs = System.IO.File.Create(dialog.FileName)) encoder.Save(fs);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[LiveText][PDF] 保存页面失败: " + ex.Message);
+            }
+        }
 
         private void OnToolbarHover(object sender, MouseEventArgs e)
         {
