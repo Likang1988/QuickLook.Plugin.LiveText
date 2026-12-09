@@ -59,6 +59,22 @@ namespace PanelSmoke
             Console.WriteLine("pageImage=" + (src == null ? "null" : src.PixelWidth + "x" + src.PixelHeight));
             Console.WriteLine("regions=" + (overlay?.TextRegions?.Count ?? -1));
             Console.WriteLine("status='" + (status?.Text ?? "") + "'");
+
+            var thumbsField = panel.GetType().GetField("_thumbs", BindingFlags.Instance | BindingFlags.NonPublic);
+            var thumbs = thumbsField?.GetValue(panel) as System.Collections.IEnumerable;
+            var total = 0;
+            var rendered = 0;
+            if (thumbs != null)
+            {
+                foreach (var t in thumbs)
+                {
+                    total++;
+                    var thumbProp = t.GetType().GetProperty("Thumb");
+                    if (thumbProp?.GetValue(t) != null) rendered++;
+                }
+            }
+            var list = GetField<ListBox>(panel, "thumbList");
+            Console.WriteLine("thumbsTotal=" + total + " thumbsRendered=" + rendered + " selected=" + (list?.SelectedIndex ?? -1));
             window.Close();
             app.Shutdown();
             return src != null && (overlay?.TextRegions?.Count ?? 0) >= 0 ? 0 : 4;
