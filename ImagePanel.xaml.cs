@@ -97,8 +97,6 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
 
         buttonBackgroundColour.Click += OnBackgroundColourOnClick;
         
-        buttonLiveText.Click += OnLiveTextOnClick;
-
         SizeChanged += ImagePanel_SizeChanged;
         viewPanelImage.DoZoomToFit += (sender, e) => DoZoomToFit();
         viewPanelImage.ImageLoaded += (sender, e) =>
@@ -303,6 +301,9 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             _isLiveTextEnabled = value;
             OnPropertyChanged();
             
+            if (liveTextOverlay != null)
+                liveTextOverlay.ToggleLiveTextMenuHeader = value ? "关闭文字识别" : "开启文字识别";
+
             if (value)
             {
                 liveTextOverlay.Visibility = Visibility.Visible;
@@ -789,6 +790,21 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             _liveTextSettings = new LiveTextSettings();
             _ocrEngine = CreateOcrEngine();
             
+            // 右键菜单里的"关闭/开启文字识别"
+            liveTextOverlay.ToggleLiveTextRequested += (sender, e) =>
+            {
+                if (IsLiveTextEnabled)
+                {
+                    IsLiveTextEnabled = false;
+                    liveTextOverlay.Clear();
+                }
+                else
+                {
+                    IsLiveTextEnabled = true;
+                }
+            };
+            liveTextOverlay.ToggleLiveTextMenuHeader = "关闭文字识别";
+
             // Set up event handlers for the overlay
             liveTextOverlay.TextSelected += (sender, e) => 
             {

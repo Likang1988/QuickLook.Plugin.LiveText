@@ -126,17 +126,6 @@
                     Content="&#xE746;"
                     Style="{StaticResource CaptionButtonStyle}"
                     Visibility="{Binding ElementName=imagePanel, Path=ReverseColorVisibility}" />
-            <!-- 实况文本按钮 -->
-            <Button x:Name="buttonLiveText"
-                    Width="24"
-                    Height="24"
-                    Margin="0,0,8,0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Content="&#xE13E;"
-                    Style="{StaticResource CaptionButtonStyle}"
-                    ToolTip="实况文本 (将图片中文字转为可复制状态)"
-                    Visibility="{Binding ElementName=imagePanel, Path=LiveTextVisibility}" />
             <Button x:Name="buttonMeta"
                     Width="24"
                     Height="24"

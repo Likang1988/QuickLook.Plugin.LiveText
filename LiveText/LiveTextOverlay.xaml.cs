@@ -100,6 +100,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         /// <summary>安静模式：不弹出状态条/操作提示，只保留选择与复制。</summary>
         public bool QuietMode { get; set; }
 
+        /// <summary>右键菜单里"关闭/开启文字识别"的文案（由宿主按当前状态设置）。</summary>
+        public string ToggleLiveTextMenuHeader { get; set; } = "关闭文字识别";
+
+        /// <summary>用户在右键菜单里请求切换文字识别（工具栏按钮已移除，改由此入口保留开关）。</summary>
+        public event EventHandler ToggleLiveTextRequested;
+
         private void LoadSettings()
         {
             // TODO: 需要从实例获取设置
@@ -592,6 +598,16 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             };
             contextMenu.Items.Add(copyMenuItem);
             
+            // 文字识别开关（工具栏按钮已移除后的替代入口）
+            var toggleMenuItem = new MenuItem
+            {
+                Header = ToggleLiveTextMenuHeader,
+                Icon = new TextBlock { Text = "🔤", FontSize = 12 }
+            };
+            toggleMenuItem.Click += (s, e) => ToggleLiveTextRequested?.Invoke(this, EventArgs.Empty);
+            contextMenu.Items.Add(toggleMenuItem);
+            contextMenu.Items.Add(new Separator());
+
             // 段落复制：把 OCR 切断的行重新并回真实段落
             var paragraphMenuItem = new MenuItem
             {
