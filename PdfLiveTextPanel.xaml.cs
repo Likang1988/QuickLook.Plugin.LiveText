@@ -39,6 +39,8 @@ namespace QuickLook.Plugin.ImageViewer
         private double _zoom = 1.0;
         private bool _loading;
         private bool _suppressSelection;
+        private bool _autoFit = true;
+        private int _rotation;
 
         public PdfLiveTextPanel(ContextObject context, string path)
         {
@@ -54,6 +56,9 @@ namespace QuickLook.Plugin.ImageViewer
 
             Loaded += OnLoaded;
             KeyDown += OnKeyDown;
+            MouseMove += OnToolbarHover;
+            MouseLeave += (s, e) => SetToolbarVisible(false);
+            pageScroll.SizeChanged += (s, e) => { if (_autoFit) FitToWidth(); };
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -63,6 +68,8 @@ namespace QuickLook.Plugin.ImageViewer
                 _document = await Task.Run(() => PdfiumDocument.Open(_path));
                 for (var i = 0; i < _document.PageCount; i++)
                     _thumbs.Add(new PageThumb(i));
+                // 单页 PDF 不显示缩略图栏，把宽度全让给正文
+                thumbRail.Visibility = _document.PageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
                 await LoadPageAsync(0);
                 Focus();
             }
@@ -104,7 +111,6 @@ namespace QuickLook.Plugin.ImageViewer
                 }
 
                 liveTextOverlay.TextRegions = regions;
-                pageInfo.Text = (index + 1) + " / " + _document.PageCount;
                 statusText.Text = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + regions.Count + " 处";
 
                 _suppressSelection = true;
@@ -178,6 +184,7 @@ namespace QuickLook.Plugin.ImageViewer
         {
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
             {
+                _autoFit = false;
                 SetZoom(_zoom * (e.Delta > 0 ? 1.1 : 1.0 / 1.1));
             }
             else if (e.Delta < 0)
@@ -193,9 +200,41 @@ namespace QuickLook.Plugin.ImageViewer
 
         private void FitToWidth()
         {
-            if (pageImage.Width <= 0 || pageScroll.ActualWidth <= 0) return;
-            var target = Math.Max(MinZoom, Math.Min(MaxZoom, (pageScroll.ActualWidth - 40) / pageImage.Width));
-            SetZoom(target);
+            if (pageImage.Width <= 0 || pageImage.Height <= 0 || pageScroll.ActualWidth <= 0) return;
+            // 旋转 90/270 后，横轴占的是页面高度
+            var contentWidth = _rotation % 180 == 0 ? pageImage.Width : pageImage.Height;
+            var available = Math.Max(50, pageScroll.ActualWidth - 24);
+            SetZoom(Math.Max(MinZoom, Math.Min(MaxZoom, available / contentWidth)));
+        }
+
+        private void SetRotation(int degrees)
+        {
+            _rotation = ((degrees % 360) + 360) % 360;
+            pageRotate.Angle = _rotation;
+            if (_autoFit) Dispatcher.BeginInvoke(new Action(FitToWidth), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void OnRotateLeft(object sender, RoutedEventArgs e) => SetRotation(_rotation - 90);
+        private void OnRotateRight(object sender, RoutedEventArgs e) => SetRotation(_rotation + 90);
+
+        private void OnToolbarHover(object sender, MouseEventArgs e)
+        {
+            var p = e.GetPosition(toolbar);
+            const double slack = 16;
+            var inside = p.X >= -slack && p.Y >= -slack &&
+                         p.X <= toolbar.ActualWidth + slack && p.Y <= toolbar.ActualHeight + slack;
+            SetToolbarVisible(inside);
+        }
+
+        private bool _toolbarVisible;
+
+        private void SetToolbarVisible(bool show)
+        {
+            if (toolbar == null || _toolbarVisible == show) return;
+            _toolbarVisible = show;
+            var duration = TimeSpan.FromMilliseconds(show ? 120 : 220);
+            toolbar.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(show ? 1d : 0d, duration));
+            toolbar.IsHitTestVisible = show;
         }
 
         private void SetZoom(double zoom)
