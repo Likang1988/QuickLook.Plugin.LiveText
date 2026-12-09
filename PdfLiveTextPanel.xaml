@@ -207,6 +207,16 @@
                     <TextBlock Text="&#xE792;" FontFamily="Segoe MDL2 Assets" FontSize="13" />
                 </Button>
             </StackPanel>
+
+            <!-- 左下角状态徽标：成功信息 2.5 秒淡出，失败原因常驻 -->
+            <Border x:Name="statusBadge" Visibility="Collapsed"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    Margin="10,0,0,10" Background="#99000000" CornerRadius="4"
+                    Padding="8,4" IsHitTestVisible="False">
+                <TextBlock x:Name="statusText" Foreground="#EAEAEA"
+                           FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12"
+                           MaxWidth="460" TextWrapping="Wrap" />
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -315,6 +316,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
         private static IEnumerable<string> ScanPackages()
         {
+            // WindowsApps 默认 ACL 下普通用户「不可枚举目录、但可按完整路径读文件」：
+            // 必须先从商店注册信息拿包目录，枚举目录只作为 ACL 已放宽机器的兜底。
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pkg in RegisteredPackageDirs())
+                if (seen.Add(pkg)) yield return pkg;
+
             var roots = new[] { @"C:\Program Files\WindowsApps" };
             foreach (var root in roots)
             {
@@ -322,8 +329,38 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 try { dirs = Directory.GetDirectories(root, "Microsoft.ScreenSketch_*"); }
                 catch { continue; }
                 Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
-                for (var i = dirs.Length - 1; i >= 0; i--) yield return dirs[i];
+                for (var i = dirs.Length - 1; i >= 0; i--)
+                    if (seen.Add(dirs[i])) yield return dirs[i];
             }
+        }
+
+        /// <summary>Windows.Management.Deployment 查当前用户已注册的截图工具包目录（项目已引用 SDK Contracts 投影）。</summary>
+        private static IEnumerable<string> RegisteredPackageDirs()
+        {
+            var found = new List<string>();
+            try
+            {
+                var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value;
+                var pm = new Windows.Management.Deployment.PackageManager();
+                foreach (var p in pm.FindPackagesForUser(sid))
+                {
+                    try
+                    {
+                        if (!string.Equals(p.Id.Name, "Microsoft.ScreenSketch", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var loc = p.InstalledLocation != null ? p.InstalledLocation.Path : null;
+                        if (!string.IsNullOrEmpty(loc)) found.Add(loc);
+                    }
+                    catch { }
+                }
+                // 多版本并存时优先新包（目录名含版本号，倒序近似按版本）
+                found.Sort((a, b) => string.CompareOrdinal(b, a));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[LiveText] PackageManager 枚举包失败: " + ex.Message);
+            }
+            return found;
         }
     }
 }

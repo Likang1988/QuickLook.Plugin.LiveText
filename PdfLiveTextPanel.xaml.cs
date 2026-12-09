@@ -31,7 +31,7 @@ namespace QuickLook.Plugin.ImageViewer
         private readonly ContextObject _context;
         private readonly string _path;
         private readonly LiveTextSettings _settings;
-        private readonly IOcrEngine _ocrEngine;
+        private IOcrEngine _ocrEngine;
         private readonly Dictionary<int, List<TextRegion>> _pageRegionCache = new Dictionary<int, List<TextRegion>>();
         private readonly ObservableCollection<PageThumb> _thumbs = new ObservableCollection<PageThumb>();
         private readonly HashSet<int> _thumbLoading = new HashSet<int>();
@@ -43,6 +43,8 @@ namespace QuickLook.Plugin.ImageViewer
         private bool _suppressSelection;
         private bool _autoFit = true;
         private bool _toolbarVisible;
+        private string _ocrNote;
+        private System.Windows.Threading.DispatcherTimer _statusFadeTimer;
 
         public PdfLiveTextPanel(ContextObject context, string path)
         {
@@ -83,6 +85,7 @@ namespace QuickLook.Plugin.ImageViewer
             catch (Exception ex)
             {
                 Debug.WriteLine("[LiveText][PDF] 打开失败: " + ex.Message);
+                ShowPdfStatus("无法打开该 PDF：" + ex.Message, true);
                 _context.IsBusy = false;
             }
         }
@@ -130,6 +133,14 @@ namespace QuickLook.Plugin.ImageViewer
 
                 Debug.WriteLine("[LiveText][PDF] 第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处");
 
+                var status = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处";
+                if (kind == "OCR" && rotatedRegions.Count == 0)
+                    ShowPdfStatus(status + (string.IsNullOrEmpty(_ocrNote) ? "" : " —— " + _ocrNote), true);
+                else if (kind == "OCR" && !string.IsNullOrEmpty(_ocrNote))
+                    ShowPdfStatus(status + " · " + _ocrNote, false);
+                else
+                    ShowPdfStatus(status, false);
+
                 _suppressSelection = true;
                 thumbList.SelectedIndex = index;
                 thumbList.ScrollIntoView(thumbList.SelectedItem);
@@ -151,16 +162,33 @@ namespace QuickLook.Plugin.ImageViewer
         private async Task<List<TextRegion>> RecognizePageAsync(BitmapSource bitmap)
         {
             if (_ocrEngine == null || bitmap == null) return new List<TextRegion>();
+            _ocrNote = null;
             try
             {
+                // OneOCR 构造函数必不抛，可用性只能异步暴露；缺失时静默回退 Windows OCR（对齐 ImagePanel 的行为）
+                if (!await _ocrEngine.IsAvailableAsync().ConfigureAwait(false) && _ocrEngine is OneOcrEngine)
+                {
+                    _ocrEngine = new WindowsOcrEngine();
+                    _ocrNote = "未找到截图工具 OCR 组件，已回退 Windows OCR";
+                }
+                if (!await _ocrEngine.IsAvailableAsync().ConfigureAwait(false))
+                {
+                    _ocrNote = _ocrEngine.EngineName + " 不可用（系统未安装可用 OCR 组件）";
+                    return new List<TextRegion>();
+                }
                 var opt = OcrOptions.FromSettings(_settings);
                 var result = await Task.Run(async () => await _ocrEngine.RecognizeDetailedAsync(bitmap, opt, CancellationToken.None));
-                if (result == null || result.IsEmpty) return new List<TextRegion>();
+                if (result == null || result.IsEmpty)
+                {
+                    _ocrNote = result?.Notes;
+                    return new List<TextRegion>();
+                }
                 return result.Regions ?? new List<TextRegion>();
             }
             catch (Exception ex)
             {
                 Debug.WriteLine("[LiveText][PDF] OCR 失败: " + ex.Message);
+                _ocrNote = "OCR 失败：" + ex.Message;
                 return new List<TextRegion>();
             }
         }
@@ -381,6 +409,27 @@ namespace QuickLook.Plugin.ImageViewer
             var duration = TimeSpan.FromMilliseconds(show ? 120 : 220);
             toolbar.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(show ? 1d : 0d, duration));
             toolbar.IsHitTestVisible = show;
+        }
+
+        /// <summary>左下角状态徽标：成功信息 2.5 秒淡出（不破坏「画面零变化」），失败原因常驻直到翻页。</summary>
+        private void ShowPdfStatus(string text, bool sticky)
+        {
+            if (string.IsNullOrEmpty(text) || statusBadge == null) return;
+            statusText.Text = text;
+            statusBadge.Visibility = Visibility.Visible;
+            if (_statusFadeTimer != null)
+            {
+                _statusFadeTimer.Stop();
+                _statusFadeTimer = null;
+            }
+            if (sticky) return;
+            _statusFadeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            _statusFadeTimer.Tick += (s, e) =>
+            {
+                _statusFadeTimer.Stop();
+                statusBadge.Visibility = Visibility.Collapsed;
+            };
+            _statusFadeTimer.Start();
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)

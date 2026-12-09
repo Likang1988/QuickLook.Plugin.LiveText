@@ -53,10 +53,14 @@ if (-not $Install) {
 
 if (-not (Test-Path (Join-Path $QuickLookDir "QuickLook.exe"))) { throw ("QuickLook.exe not found under " + $QuickLookDir) }
 
-# 第三方插件装到"用户插件目录"：便携版在 QuickLook\UserData\QuickLook.Plugin，非便携版在 %LOCALAPPDATA%
+# 第三方插件装到"用户插件目录"，三种宿主布局：便携版 UserData、商店/新cargo 版 %APPDATA%\pooi.moe、旧非便携 %LOCALAPPDATA%
 $portableUserRoot = Join-Path $QuickLookDir "UserData\QuickLook.Plugin"
+$storeUserRoot = Join-Path $env:APPDATA "pooi.moe\QuickLook\QuickLook.Plugin"
 $localUserRoot = Join-Path $env:LOCALAPPDATA "QuickLook\QuickLook.Plugin"
-$userRoot = if (Test-Path (Join-Path $QuickLookDir "UserData")) { $portableUserRoot } else { $localUserRoot }
+if (Test-Path (Join-Path $QuickLookDir "UserData")) { $userRoot = $portableUserRoot }
+elseif (Test-Path (Join-Path $env:APPDATA "pooi.moe\QuickLook\QuickLook.Plugin")) { $userRoot = $storeUserRoot }
+else { $userRoot = $localUserRoot }
+Write-Host ("user plugin root: " + $userRoot)
 New-Item -ItemType Directory -Force -Path $userRoot | Out-Null
 $dst = Join-Path $userRoot $entryName
 $backupRoot = Join-Path $QuickLookDir "_plugin-backups"

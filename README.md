@@ -34,7 +34,7 @@
 | 扫描版 PDF（无文本层） | 页面按 144 DPI 渲染 → OneOCR → 词级区域 |
 | 翻页 | 右上角 ◀ ▶、`PageUp/PageDown`、方向键、`Home/End` |
 | 缩放 | 滚轮、`+`/`-`（LayoutTransform 缩放，区域坐标无需重映射） |
-| 状态 | 左下角显示「第 N/M 页 · 文本层/OCR · 区域数」 |
+| 状态 | 左下角徽标「第 N/M 页 · 文本层/OCR · 区域数」：成功 2.5 秒淡出，失败（含 OCR 不可用原因）常驻 |
 
 ### 识别质量（同机同图实测，每页 12 行真值）
 
@@ -124,7 +124,7 @@ dotnet build QuickLook.Plugin.LiveText.sln -c Release
 **部署约定**：
 
 - 插件 DLL/目录名 `QuickLook.Plugin.LiveText`（宿主只扫描 `QuickLook.Plugin.*.dll`）
-- 默认装到**用户插件目录**：便携版 `QuickLook\UserData\QuickLook.Plugin\`，非便携版 `%LOCALAPPDATA%\QuickLook\QuickLook.Plugin\`
+- 默认装到**用户插件目录**：便携版 `QuickLook\UserData\QuickLook.Plugin\`，商店/新 cargo 版 `%APPDATA%\pooi.moe\QuickLook\QuickLook.Plugin\`（.qlplugin 安装也落这里），旧非便携版 `%LOCALAPPDATA%\QuickLook\QuickLook.Plugin\`；`pack-plugin.ps1 -Install` 按此顺序自动探测
 - 备份放 `QuickLook\_plugin-backups\`，**不能留在插件扫描根内**（同名程序集多路径加载会让 WPF 报资源错误、预览闪退）
 - 插件保持 **AnyCPU**（宿主在 64 位 Windows 上以 x64 运行，JIT 后 x64，OCR/pdfium 均可进程内加载）
 - `scripts/pack-plugin.ps1` 必须保留 UTF-8 BOM（PowerShell 5.1 按 GBK 解析中文会炸）
@@ -141,7 +141,7 @@ dotnet build QuickLook.Plugin.LiveText.sln -c Release
 
 ## 🐛 已知限制
 
-- **OneOCR 是未公开接口**，截图工具改版可能失效 → 自动回退 `winocr`
+- **OneOCR 是未公开接口**，截图工具改版可能失效 → PDF/图片面板运行时回退 `winocr`；组件定位靠商店注册信息（WindowsApps 默认 ACL 下普通用户不可枚举目录，只可按完整路径读文件）
 - 该 pdfium 构建的 `FPDFText_GetRect` 恒失败，文本层改用 `FPDFText_GetCharBox`（已在代码注明）
 - PDF 页面固定按 144 DPI 渲染后缩放；超高倍放大文字会略糊（可按需改高 DPI）
 - 扫描页 OCR 受页面清晰度影响；9px 级小字约 9/12 行
@@ -155,7 +155,7 @@ dotnet build QuickLook.Plugin.LiveText.sln -c Release
 | 预览闪退/回文件信息窗 | 插件目录内是否有 `.bak-*` 同名副本或嵌套 `QuickLook.Plugin\` |
 | PDF 打开报 "pdfium 打不开" | `deps/pdfium/pdfium.dll` 是否随插件部署（dist 里应有 30MB 的 pdfium.dll） |
 | 图片/ PDF 没被本插件接管 | 用 `tools/dispatch-test` 查看 CanHandle 与优先级；确认没有更高的同名插件 |
-| 能预览但选不了字 | 检查 `%LOCALAPPDATA%\QuickLook\LiveText\oneocr` 三件套；缺则删目录让插件重复制 |
+| 能预览但选不了字 | 扫描页看面板左下角徽标的失败原因；`%LOCALAPPDATA%\QuickLook\LiveText\oneocr` 三件套（约 110MB，插件从截图工具包自动复制，删了会自愈）缺则确认已装「截图工具」；两引擎都不行会写明原因 |
 
 ## 🙏 致谢
 
