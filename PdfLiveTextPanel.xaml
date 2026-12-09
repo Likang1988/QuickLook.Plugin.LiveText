@@ -116,7 +116,9 @@
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Padding" Value="0" />
-                        <Setter Property="Focusable" Value="False" />
+                        <!-- 军规：不要给 ListBoxItem 设 Focusable=False。WPF 的点击选中走键盘焦点路径
+                             （item 拿到焦点才 Select），禁焦点后鼠标点缩略图既不选中也不翻页。
+                             靠 FocusVisualStyle=null 去焦点虚线框，不靠禁焦点。 -->
                         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                         <Setter Property="Background" Value="Transparent" />
                         <Setter Property="Template">

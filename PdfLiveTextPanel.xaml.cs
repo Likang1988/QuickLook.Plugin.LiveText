@@ -274,6 +274,9 @@ namespace QuickLook.Plugin.ImageViewer
             if (_suppressSelection) return;
             if (thumbList.SelectedItem is PageThumb thumb && thumb.Index != _pageIndex)
                 _ = LoadPageAsync(thumb.Index);
+            // 点击缩略图后键盘焦点会落到 ListBoxItem 上（点击选中必须走焦点路径），
+            // ListBox 自带的方向键导航会把翻页键吃掉——立刻把焦点收回面板，保持原键盘行为。
+            Focus();
         }
 
         /// <summary>滚轮翻页（对齐原 PDF 插件）；Ctrl+滚轮缩放。</summary>
