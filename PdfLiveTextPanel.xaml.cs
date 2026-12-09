@@ -430,6 +430,8 @@ namespace QuickLook.Plugin.ImageViewer
             if (string.IsNullOrEmpty(text) || statusBadge == null) return;
             _lastStatusText = text;
             statusText.Text = text;
+            // 与工具栏同款 MDL2：成功打勾 E73E，失败警示 E7BA
+            statusGlyph.Text = sticky ? "\uE7BA" : "\uE73E";
             SetStatusOpacity(1d);
             if (_statusFadeTimer != null) _statusFadeTimer.Stop();
             _statusFadeTimer = new System.Windows.Threading.DispatcherTimer
