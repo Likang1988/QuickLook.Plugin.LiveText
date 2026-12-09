@@ -53,9 +53,11 @@ namespace PanelSmoke
                 phase++;
                 if (phase == 1)
                 {
-                    // 点一次顺时针旋转，验证位图/区域一起转且不崩
+                    // 点一次顺时针旋转 + 复制当前页，验证位图/区域一起转、剪贴板有图
                     var rotate = panel.FindName("buttonRotateRight") as Button;
                     rotate?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var copy = panel.FindName("buttonCopyPage") as Button;
+                    copy?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     return;
                 }
                 timer.Stop();
@@ -89,8 +91,7 @@ namespace PanelSmoke
             var list = GetField<ListBox>(panel, "thumbList");
             var rail = GetField<Border>(panel, "thumbRail");
             var scale = GetField<System.Windows.Media.ScaleTransform>(panel, "pageScale");
-            var copyBtn = panel.FindName("buttonCopyPage") as Button;
-            copyBtn?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
             Console.WriteLine("thumbsTotal=" + total + " thumbsRendered=" + rendered + " selected=" + (list?.SelectedIndex ?? -1));
             Console.WriteLine("rail=" + (rail?.Visibility.ToString() ?? "null") + " rotated=" + src?.PixelWidth + "x" + src?.PixelHeight + " zoom=" + (scale?.ScaleX ?? -1).ToString("0.000"));
             window.Close();
