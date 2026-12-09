@@ -5,7 +5,7 @@
   so console decodings cannot corrupt them.
 .EXAMPLE
   ./scripts/pack-plugin.ps1                       # Release pack only
-  ./scripts/pack-plugin.ps1 -Install -Restart   # replace D:\PortableApps\QuickLook plugin
+  ./scripts/pack-plugin.ps1 -Install -Restart   # replace <QuickLook>\QuickLook.Plugin\QuickLook.Plugin.ImageViewer
 #>
 [CmdletBinding()]
 param(
@@ -32,7 +32,7 @@ foreach ($n in $map.Keys) {
     }
 }
 
-$pkg = if ($OutDir) { $OutDir } else { Join-Path $repo "dist\QuickLookPluginImageViewer" }
+$pkg = if ($OutDir) { $OutDir } else { Join-Path $repo "dist\QuickLook.Plugin.ImageViewer" }
 Remove-Item -Recurse -Force $pkg -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $pkg | Out-Null
 foreach ($n in $map.Keys) {
@@ -54,7 +54,7 @@ if (-not (Test-Path (Join-Path $QuickLookDir "QuickLook.exe"))) {
     throw ("QuickLook.exe not found under " + $QuickLookDir)
 }
 $dstRoot = Join-Path $QuickLookDir "QuickLook.Plugin"
-$dst = Join-Path $dstRoot "QuickLookPluginImageViewer"
+$dst = Join-Path $dstRoot "QuickLook.Plugin.ImageViewer"
 New-Item -ItemType Directory -Force -Path $dstRoot | Out-Null
 
 # 宿主进程持有插件程序集句柄，先停再换文件

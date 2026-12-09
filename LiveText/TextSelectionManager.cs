@@ -64,10 +64,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 ClearSelection();
             }
 
-            if (!startRegion.IsSelected)
+            // 单击即选中整行：选择单位是行（OCR 自己的分行），不是单个词框
+            foreach (var region in TextRegions)
             {
-                startRegion.IsSelected = true;
-                _selectedRegions.Add(startRegion);
+                if (region.LineIndex != startRegion.LineIndex || region.IsSelected) continue;
+                region.IsSelected = true;
+                _selectedRegions.Add(region);
             }
 
             OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, true));
@@ -75,27 +77,23 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
         public void UpdateSelection(TextRegion endRegion)
         {
-            if (_startRegion == null) return;
-            
+            if (_startRegion == null || endRegion == null) return;
+
             ClearSelection();
 
-            var startIndex = TextRegions.IndexOf(_startRegion);
-            var endIndex = TextRegions.IndexOf(endRegion);
+            // 行区间连续覆盖：起笔行到落笔行之间的每一行都整行选中，跨行拖拽即跨行选段
+            var a = _startRegion.LineIndex;
+            var b = endRegion.LineIndex;
+            var lo = Math.Min(a, b);
+            var hi = Math.Max(a, b);
 
-            if (startIndex < 0 || endIndex < 0) return;
-
-            if (startIndex > endIndex)
+            foreach (var region in TextRegions)
             {
-                (startIndex, endIndex) = (endIndex, startIndex);
-            }
-
-            for (int i = startIndex; i <= endIndex; i++)
-            {
-                var region = TextRegions[i];
+                if (region.LineIndex < lo || region.LineIndex > hi) continue;
                 region.IsSelected = true;
                 _selectedRegions.Add(region);
             }
-            
+
             OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, true));
         }
 

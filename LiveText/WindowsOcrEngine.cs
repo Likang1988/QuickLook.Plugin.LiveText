@@ -134,8 +134,9 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 }
             }
 
-            result.Regions = Renumber(best.Regions);
+            result.Regions = DensifyBySourceLine(best.Regions);
             result.Tiles = best.Tiles;
+            result.Passes = best.Passes;
             result.Inverted = best.Inverted;
             result.Binarized = best.Binarized;
             result.ElapsedMs = sw.ElapsedMilliseconds;
@@ -148,7 +149,9 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             public List<TextRegion> Regions = new List<TextRegion>();
             public List<int> LineHeights = new List<int>();
+            public int NextLineId;
             public int Tiles = 1;
+            public int Passes = 1;
             public bool Inverted;
             public bool Binarized;
             public string Notes = string.Empty;
@@ -163,51 +166,88 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             var hist = OcrImagePreprocessor.LuminanceHistogram(buf, stride, w, h);
             var dark = opt.AutoInvert && OcrImagePreprocessor.LooksLikeDarkField(hist);
 
-            if (opt.PercentileStretch) buf = OcrImagePreprocessor.StretchToGray(buf, stride, w, h, hist, 0.02, 0.98);
+            var work = (byte[])buf.Clone();
+            if (opt.PercentileStretch) work = OcrImagePreprocessor.StretchToGray(work, stride, w, h, hist, 0.02, 0.98);
             if (opt.Binarize)
             {
-                hist = OcrImagePreprocessor.LuminanceHistogram(buf, stride, w, h);
-                buf = OcrImagePreprocessor.OtsuBinize(buf, stride, w, h, hist);
+                var bh = OcrImagePreprocessor.LuminanceHistogram(work, stride, w, h);
+                work = OcrImagePreprocessor.OtsuBinize(work, stride, w, h, bh);
                 pass.Binarized = true;
             }
-            var prepared = OcrImagePreprocessor.FromBgra32(buf, w, h, stride);
+
+            // 多路配方：主路 +（OTSU 二值化 + 反色）。漏检的字经常只在其中一路出现，
+            // 同位置的重复框由 Dedupe 按 IoU 收敛；附加路带置信度与短碎片噪声门槛。
+            var recipes = new List<KeyValuePair<BitmapSource, double>>();
+            recipes.Add(new KeyValuePair<BitmapSource, double>(OcrImagePreprocessor.FromBgra32(work, w, h, stride), 0d));
+            if (opt.MultiPass)
+            {
+                var bin = (byte[])work.Clone();
+                var binHist = OcrImagePreprocessor.LuminanceHistogram(bin, stride, w, h);
+                bin = OcrImagePreprocessor.OtsuBinize(bin, stride, w, h, binHist);
+                recipes.Add(new KeyValuePair<BitmapSource, double>(OcrImagePreprocessor.FromBgra32(bin, w, h, stride), 0.5d));
+
+                var inv = OcrImagePreprocessor.Invert((byte[])work.Clone(), stride, w, h);
+                recipes.Add(new KeyValuePair<BitmapSource, double>(OcrImagePreprocessor.FromBgra32(inv, w, h, stride), 0.5d));
+            }
+            pass.Passes = recipes.Count;
 
             var tiles = opt.Tiling ? OcrImagePreprocessor.Tiles(w, h, opt.MaxImageSize, 0.10)
                                    : new List<Int32Rect> { new Int32Rect(0, 0, w, h) };
             pass.Tiles = tiles.Count;
 
-            var collected = new List<LangWords>();
-            foreach (var lang in langs)
+            var mainCollected = new List<LangWords>();
+            var extraCollected = new List<LangWords>();
+            for (var ri = 0; ri < recipes.Count; ri++)
             {
-                var ocr = _engines[lang];
-                var words = new List<TextRegion>();
-                foreach (var t in tiles)
+                var recipe = recipes[ri];
+                var sink = ri == 0 ? mainCollected : extraCollected;
+                foreach (var lang in langs)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var piece = OcrImagePreprocessor.Crop(prepared, t);
-                    var bitmap = await ToSoftwareBitmapAsync(piece).ConfigureAwait(false);
-                    if (bitmap == null) continue;
-                    OcrResult ocrResult;
-                    try
+                    var ocr = _engines[lang];
+                    var words = new List<TextRegion>();
+                    foreach (var t in tiles)
                     {
-                        ocrResult = await ocr.RecognizeAsync(bitmap).AsTask(ct).ConfigureAwait(false);
+                        ct.ThrowIfCancellationRequested();
+                        var piece = OcrImagePreprocessor.Crop(recipe.Key, t);
+                        var bitmap = await ToSoftwareBitmapAsync(piece).ConfigureAwait(false);
+                        if (bitmap == null) continue;
+                        OcrResult ocrResult;
+                        try
+                        {
+                            ocrResult = await ocr.RecognizeAsync(bitmap).AsTask(ct).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            pass.Notes += "；识别异常 " + ex.GetType().Name + ": " + ex.Message;
+                            continue;
+                        }
+                        Collect(ocrResult, lang, t.X, t.Y, upscale, words, pass.LineHeights, pass, recipe.Value);
                     }
-                    catch (Exception ex)
+                    var grp = sink.FirstOrDefault(g => g.Language == lang);
+                    if (grp == null)
                     {
-                        pass.Notes += "；识别异常 " + ex.GetType().Name + ": " + ex.Message;
-                        continue;
+                        grp = new LangWords { Language = lang, Words = new List<TextRegion>() };
+                        sink.Add(grp);
                     }
-                    Collect(ocrResult, lang, t.X, t.Y, upscale, words, pass.LineHeights);
+                    grp.Words.AddRange(words);
                 }
-                collected.Add(new LangWords { Language = lang, Words = words });
             }
 
-            pass.Regions = Merge(collected, opt);
+            // 主路先去重；附加路只收「主路没覆盖到」的新增框：
+            // 干净图上加料零新增，脏图只补漏、不往正文行里插噪声
+            var mainDedup = Merge(mainCollected, opt);
+            var extraGroups = new List<LangWords>();
+            foreach (var g in extraCollected)
+            {
+                var kept = g.Words.Where(w => !IsCoveredBy(mainDedup, w)).ToList();
+                if (kept.Count > 0) extraGroups.Add(new LangWords { Language = g.Language, Words = kept });
+            }
+            pass.Regions = Merge(mainCollected.Concat(extraGroups).ToList(), opt);
 
-            // 暗底白字：首轮几乎不出词时，反色再来一次，取多的
+            // 暗底白字兜底：所有路都空手时，反色主图再来一次
             if (dark && pass.Regions.Count == 0)
             {
-                var inv = OcrImagePreprocessor.Invert((byte[])buf.Clone(), stride, w, h);
+                var inv = OcrImagePreprocessor.Invert((byte[])work.Clone(), stride, w, h);
                 var invPrepared = OcrImagePreprocessor.FromBgra32(inv, w, h, stride);
                 var retry = new List<LangWords>();
                 foreach (var lang in langs)
@@ -221,7 +261,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                         if (bitmap == null) continue;
                         try
                         {
-                            Collect(await ocr.RecognizeAsync(bitmap).AsTask(ct).ConfigureAwait(false), lang, t.X, t.Y, upscale, words, pass.LineHeights);
+                            Collect(await ocr.RecognizeAsync(bitmap).AsTask(ct).ConfigureAwait(false), lang, t.X, t.Y, upscale, words, pass.LineHeights, pass);
                         }
                         catch (Exception ex)
                         {
@@ -262,7 +302,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             }
         }
 
-        private static void Collect(OcrResult ocr, string lang, int offX, int offY, double upscale, List<TextRegion> sink, List<int> heights)
+        private static void Collect(OcrResult ocr, string lang, int offX, int offY, double upscale, List<TextRegion> sink, List<int> heights, Pass pass, double minConf = 0d)
         {
             if (ocr == null) return;
             foreach (var line in ocr.Lines)
@@ -276,14 +316,31 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                     lb = lb.IsEmpty ? one : Rect.Union(lb, one);
                 }
                 if (!lb.IsEmpty && lb.Height > 0) heights.Add((int)Math.Round(lb.Height / (upscale <= 1 ? 1d : upscale)));
+                var lineId = pass.NextLineId++;
+                var wordSeq = 0;
                 foreach (var word in line.Words)
                 {
                     var r = word.BoundingRect;
                     if (r.Width <= 0 || r.Height <= 0) continue;
+                    var conf = HeuristicConfidence(word.Text, lang, r);
+                    if (minConf > 0d)
+                    {
+                        // 附加配方的噪声门槛：低置信碎片，以及非 CJK 的单字符，直接丢
+                        if (conf < minConf) continue;
+                        var txt = word.Text ?? "";
+                        if (txt.Length < 2)
+                        {
+                            var hasCjk = false;
+                            foreach (var ch in txt) { if (IsCjk(ch)) { hasCjk = true; break; } }
+                            if (!hasCjk) continue;
+                        }
+                    }
                     var s = upscale <= 1 ? 1d : upscale;
                     var rect = new Rect((offX + r.X) / s, (offY + r.Y) / s, r.Width / s, r.Height / s);
-                    sink.Add(new TextRegion(word.Text, rect, HeuristicConfidence(word.Text, lang, r))
+                    sink.Add(new TextRegion(word.Text, rect, conf)
                     {
+                        LineIndex = lineId,
+                        WordIndex = wordSeq++,
                         Corners = new List<Point>
                         {
                             new Point(rect.Left, rect.Top), new Point(rect.Right, rect.Top),
@@ -313,6 +370,24 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
             var accepted = Dedupe(pool);
             return accepted;
+        }
+
+        /// <summary>附加路降噪：词框被主路任一框以 ≥45%（较小框面积计）覆盖时视为重复。</summary>
+        private static bool IsCoveredBy(List<TextRegion> mains, TextRegion w)
+        {
+            var wa = w.BoundingBox.Width * w.BoundingBox.Height;
+            if (wa <= 0) return true;
+            foreach (var m in mains)
+            {
+                if (m.BoundingBox.IsEmpty) continue;
+                var i = Rect.Intersect(w.BoundingBox, m.BoundingBox);
+                if (i.IsEmpty) continue;
+                var ma = m.BoundingBox.Width * m.BoundingBox.Height;
+                var smaller = Math.Min(wa, ma);
+                if (smaller <= 0) continue;
+                if (i.Width * i.Height / smaller >= 0.45) return true;
+            }
+            return false;
         }
 
         private static List<TextRegion> Dedupe(List<TextRegion> pool)
@@ -478,6 +553,40 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 // 非 WinRT 线程或无当前语言，退回 CLR 文化
             }
             return CultureInfo.CurrentUICulture.Name;
+        }
+
+        /// <summary>
+        /// 把 Collect 记下的源行号压实成连续行号，并保证列表顺序 == 阅读顺序。
+        /// 关键：行结构沿用识别器自己的分行，不再按 centerY 重新聚类——
+        /// 表格行与跨行文本一旦被重新聚类就会拆合，按索引区间的拖选因此跳着漏。
+        /// </summary>
+        internal static List<TextRegion> DensifyBySourceLine(List<TextRegion> regions)
+        {
+            if (regions == null || regions.Count == 0) return new List<TextRegion>();
+            var groups = regions.GroupBy(r => r.LineIndex)
+                .Select(g => new
+                {
+                    Items = g.OrderBy(r => r.BoundingBox.X).ThenBy(r => r.BoundingBox.Y).ToList(),
+                    Box = g.Aggregate(Rect.Empty, (acc, r) => acc.IsEmpty ? r.BoundingBox : Rect.Union(acc, r.BoundingBox))
+                })
+                .OrderBy(x => x.Box.Top)
+                .ThenBy(x => x.Box.Left)
+                .ToList();
+
+            var outList = new List<TextRegion>(regions.Count);
+            var lineIndex = 0;
+            foreach (var g in groups)
+            {
+                var wordIndex = 0;
+                foreach (var r in g.Items)
+                {
+                    r.LineIndex = lineIndex;
+                    r.WordIndex = wordIndex++;
+                    outList.Add(r);
+                }
+                lineIndex++;
+            }
+            return outList;
         }
 
         /// <summary>取该语言的识别器；找不到返回 null。</summary>

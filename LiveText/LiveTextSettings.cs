@@ -69,6 +69,13 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             set => SettingHelper.Set("LiveTextOcrTiling", value, NS);
         }
 
+        /// <summary>多路预处理取并集：灰度主路 + OTSU 二值化 + 反色，召回小字与低对比。</summary>
+        public bool OcrMultiPass
+        {
+            get => SettingHelper.Get("LiveTextOcrMultiPass", true, NS);
+            set => SettingHelper.Set("LiveTextOcrMultiPass", value, NS);
+        }
+
         /// <summary>把识别摘要写进调试输出并显示到状态条。</summary>
         public bool OcrVerbose
         {
@@ -150,6 +157,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             OcrAutoInvert = true;
             OcrBinarize = false;
             OcrTiling = true;
+            OcrMultiPass = true;
             OcrVerbose = true;
             MinTextHeightPx = 24;
             AutoDetectText = false;

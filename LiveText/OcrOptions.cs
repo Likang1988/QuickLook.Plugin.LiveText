@@ -40,6 +40,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public bool MultilingualVoting = true;
         public bool TwoPassScale = true;
         public bool Tiling = true;
+        public bool MultiPass = true;
         public bool Verbose = true;
 
         /// <summary>从用户设置构造；语言为空或 auto 时走自动策略。</summary>
@@ -60,6 +61,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             o.AutoInvert = s.OcrAutoInvert;
             o.Binarize = s.OcrBinarize;
             o.Tiling = s.OcrTiling;
+            o.MultiPass = s.OcrMultiPass;
             o.Verbose = s.OcrVerbose;
 
             var lang = (s.OcrLanguages ?? "").Trim();
@@ -76,7 +78,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public string Fingerprint(string resolvedLanguages)
         {
             var flags = (PercentileStretch ? 1 : 0) | (AutoInvert ? 2 : 0) | (Binarize ? 4 : 0) |
-                        (Tiling ? 8 : 0) | (TwoPassScale ? 16 : 0) | (MultilingualVoting ? 32 : 0);
+                        (Tiling ? 8 : 0) | (TwoPassScale ? 16 : 0) | (MultilingualVoting ? 32 : 0) | (MultiPass ? 64 : 0);
             return string.Format("{0}|{1}|{2}|{3}|{4}|{5}", resolvedLanguages, (int)Quality, MaxImageSize,
                 MinTextHeightPx, flags, MaxUpscale.ToString("0.##"));
         }
@@ -104,6 +106,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public int Tiles = 1;
         public bool Inverted;
         public bool Binarized;
+        public int Passes = 1;
         public long ElapsedMs;
         public string Notes = string.Empty;
 
@@ -121,6 +124,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 var s = string.Format("识别到 {0} 处 · {1} · {2}x", n,
                     string.IsNullOrEmpty(LanguagesUsed) ? "-" : LanguagesUsed, Upscale.ToString("0.#"));
                 if (Tiles > 1) s += string.Format(" · {0} 块", Tiles);
+                if (Passes > 1) s += string.Format(" · {0}路", Passes);
                 if (Inverted) s += " · 反色";
                 if (Binarized) s += " · 二值化";
                 s += string.Format(" · {0} ms", ElapsedMs);

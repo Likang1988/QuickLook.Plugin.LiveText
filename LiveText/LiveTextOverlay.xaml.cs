@@ -368,6 +368,36 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         
         #region 鼠标事件处理
         
+        /// <summary>
+        /// 命中测试：精确包含优先，否则取「按字高扩展后」罩住指针的最近区域。
+        /// WinOCR 的逐字框之间有天然缝隙，只用 Contains 会让起笔与拖尾一落进缝里就选不中。
+        /// </summary>
+        private TextRegion HitTestNearest(Point p)
+        {
+            var exact = TextRegions.FirstOrDefault(r => r.Contains(p));
+            if (exact != null) return exact;
+
+            TextRegion best = null;
+            var bestDist = double.MaxValue;
+            foreach (var r in TextRegions)
+            {
+                var box = r.BoundingBox;
+                if (box.IsEmpty) continue;
+                var padX = Math.Max(6, box.Height * 0.6);
+                box.Inflate(padX, padX * 0.5);
+                if (!box.Contains(p)) continue;
+                var cx = box.X + box.Width / 2;
+                var cy = box.Y + box.Height / 2;
+                var d = (p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = r;
+                }
+            }
+            return best;
+        }
+
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
@@ -376,7 +406,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 return;
             
             var position = e.GetPosition(MainCanvas);
-            var hitRegion = TextRegions.FirstOrDefault(r => r.Contains(position));
+            var hitRegion = HitTestNearest(position);
             if (hitRegion != null)
             {
                 _isDragging = true;
@@ -414,7 +444,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
             if (_isDragging)
             {
-                var currentRegion = TextRegions.FirstOrDefault(r => r.Contains(position));
+                var currentRegion = HitTestNearest(position);
                 if (currentRegion != null && currentRegion != _lastHoveredRegion)
                 {
                     _selectionManager.UpdateSelection(currentRegion);
@@ -425,7 +455,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             else
             {
                 // 检查鼠标是否在文本区域上，设置相应的光标样式
-                var hitRegion = TextRegions.FirstOrDefault(r => r.Contains(position));
+                var hitRegion = HitTestNearest(position);
                 if (hitRegion != null)
                 {
                     Cursor = Cursors.IBeam; // 文本选择光标

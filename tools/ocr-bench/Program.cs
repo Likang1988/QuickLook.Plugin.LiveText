@@ -166,6 +166,7 @@ namespace QuickLook.LiveText.Bench
                     AutoInvert = how != "fast",
                     Tiling = how != "fast",
                     MultilingualVoting = how != "fast",
+                    MultiPass = how != "fast",
                     Verbose = false
                 };
 
@@ -185,9 +186,9 @@ namespace QuickLook.LiveText.Bench
                 covSum += covered;
                 cerSum += cer;
                 msSum += sw.ElapsedMilliseconds;
-                Console.WriteLine("{0}: 词 {1} 行覆盖 {2}/{3} CER {4:0.0}% {5}ms（送识别 {6}x{7}，放大 {8:0.#}x，块 {9}，反色 {10}）",
+                Console.WriteLine("{0}: 词 {1} 行覆盖 {2}/{3} CER {4:0.0}% {5}ms（送识别 {6}x{7}，放大 {8:0.#}x，块 {9}，反色 {10}，{11} 路）",
                     Path.GetFileName(f), res.Regions.Count, covered, Truth.Length, cer * 100, sw.ElapsedMilliseconds,
-                    input.PixelWidth, input.PixelHeight, res.Upscale, res.Tiles, res.Inverted);
+                    input.PixelWidth, input.PixelHeight, res.Upscale, res.Tiles, res.Inverted, res.Passes);
             }
 
             Console.WriteLine();

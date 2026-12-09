@@ -230,10 +230,14 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             if (lineHeightSamples == null || lineHeightSamples.Count == 0) return 1d;
             var sorted = lineHeightSamples.OrderBy(v => v).ToList();
-            var med = sorted[sorted.Count / 2];
-            if (med <= 0 || med >= targetPx) return 1d;
+            // 用 P25 而不是中位数：正文+表格混排的文档里，正文会把中位数撑到达标，
+            // 于是最小的那批文字（往往正是漏识别的）永远等不到放大。
+            var p25 = sorted[Math.Max(0, (int)(sorted.Count * 0.25) - 1)];
+            if (p25 <= 0) return 1d;
+            if (p25 < 11) return 1d;      // 低于引擎下限：放大只会把噪声放大成更多垃圾词（bench 实测）
+            if (p25 >= targetPx) return 1d;
 
-            var want = (double)targetPx / med;
+            var want = (double)targetPx / p25;
             var cap = Math.Sqrt(pixelBudget / (double)(width * height));
             var f = Math.Min(want, Math.Min(maxFactor, cap));
             return f < 1.05 ? 1d : Math.Round(f * 4) / 4;   // 取 0.25 步进，避免无谓的第三次识别

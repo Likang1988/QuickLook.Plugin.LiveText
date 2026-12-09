@@ -83,7 +83,7 @@ namespace QuickLook.Plugin.ImageViewer
         {
             var mapped = MapRegionsToOverlay(res, bmp);
             var kept = mapped.Where(r => r.Confidence >= _liveTextSettings.MinConfidence).ToList();
-            var renumbered = WindowsOcrEngine.Renumber(kept);
+            var renumbered = WindowsOcrEngine.DensifyBySourceLine(kept);
             var status = res.StatusText + (cacheHit ? "（缓存）" : "");
 
             Dispatcher.BeginInvoke(new Action(() =>
