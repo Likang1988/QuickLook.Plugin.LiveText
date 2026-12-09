@@ -28,3 +28,7 @@ packages/
 [Dd]esktop.ini
 *.DS_Store
 deps/pdfium/pdfium.dll
+tools/*/bin/
+tools/*/obj/
+tools/*/oneocr/
+tools/*/samples*/

@@ -1,25 +1,34 @@
-# QuickLook.Plugin.ImageViewer with Live Text
+# QuickLook.Plugin.LiveText
 
-给 [QuickLook](https://github.com/QL-Win/QuickLook) 的图片查看插件加上**实况文本**：预览图片时直接拖选图片里的文字、`Ctrl+C` 复制，
-和 Windows 11「照片 → 扫描文本」、微信图片文字、macOS Live Text 的体验一致——**打开即能选，画面零变化**。
+给 [QuickLook](https://github.com/QL-Win/QuickLook) 的**第三方接管插件**：图片和 PDF 预览都可以直接拖选文字、`Ctrl+C` 复制，
+对齐 Windows 11「照片 → 扫描文本」、微信图片、macOS Live Text 的体验——**打开即可选，画面零变化**。
 
-> 本仓库是在原版 `QuickLook.Plugin.ImageViewer` 基础上增强的分支。识别引擎默认复用 Windows 截图工具（Snipping Tool）
-> 内置的 **OneOCR** 模型：随系统预装、离线可用、不需分发任何模型文件。
+- 图片：OneOCR（Windows 11 截图工具内置引擎，零下载）
+- PDF：**全部接管**——有文本层的用 pdfium 直接读文本（精确、免费），扫描页退回 OCR
+- 通过 `IViewer.Priority = int.MaxValue` 压过内置 `ImageViewer` / `PDFViewer`；两者保留，作为加载失败时的兜底
 
 ## ✨ 特性
 
-### 实况文本
+### 通用
 
-- **打开即可选**：图片显示后自动后台识别，不需要点任何按钮（`LiveTextAuto`，默认开）
-- **画面零变化**：不压暗、不加遮罩、不弹状态条，识别前后视觉一致（`LiveTextDim` 默认关）
-- **字符级选择**：单击定位、拖拽按字符选、双击选词、三击选行；部分选中的词只高亮被选中的字
-- **快捷键**：`Ctrl+A` 全选、`Esc` 取消、`Ctrl+C` 复制
+- **打开即可选**：图片/PDF 显示后自动识别，不需要点按钮（`LiveTextAuto`，默认开）
+- **画面零变化**：不压暗、不加遮罩、不弹状态条
+- **字符级选择**：单击定位、拖拽按字符选、双击选词、三击选行；`Ctrl+A` 全选、`Esc` 取消、`Ctrl+C` 复制
 - **右键菜单**：复制文本 / **段落复制（智能排版）** / 合并多行复制 / 全选 / 取消选择 / 关闭文字识别
-- **段落复制**：把 OCR 按视觉行切开的文字并回真实段落（段间距、句末标点、首行缩进、序号项目符号多重判据），
-  粘贴到 Word 不用再手工调行；表格按单元格断行保留结构
-- **跟手**：滚轮缩放、滚动、旋转、反色后识别框与选区自动重映射，**选区不丢**
-- **不挡操作**：拖文字=选字，拖空白=平移图片；右上角工具栏默认隐藏，鼠标移过去才淡入
-- **单一入口**：原来的「实况文本」按钮已移除（自动识别后无必要），开关在右键菜单最下方
+- **段落复制**：把 OCR/PDF 的视觉行重新并回真实段落（段间距、句末标点、首行缩进、序号项目符号），
+  粘贴进 Word 不用手工调行；表格按单元格断行保留结构
+- **跟手**：缩放、滚动后识别框与选区自动重映射，选区不丢
+- **不挡操作**：拖文字=选字，拖空白=平移；工具栏默认隐藏，鼠标移过去才淡入
+
+### PDF（v2 新增）
+
+| 场景 | 处理 |
+|---|---|
+| 有文本层的 PDF | pdfium `FPDFText_GetCharBox` 读字符框 → 行/词聚合 → 与 OCR 同构的选区（精确到字，无识别误差） |
+| 扫描版 PDF（无文本层） | 页面按 144 DPI 渲染 → OneOCR → 词级区域 |
+| 翻页 | 右上角 ◀ ▶、`PageUp/PageDown`、方向键、`Home/End` |
+| 缩放 | 滚轮、`+`/`-`（LayoutTransform 缩放，区域坐标无需重映射） |
+| 状态 | 左下角显示「第 N/M 页 · 文本层/OCR · 区域数」 |
 
 ### 识别质量（同机同图实测，每页 12 行真值）
 
@@ -32,142 +41,106 @@
 | 中英混排 | 10/12 | **12/12** | 12/12 |
 | 合计 | 36/60 | **57/60** | 59/60 |
 | 单图耗时 | 0.1–0.4s | **0.17–0.38s** | 0.6–2.3s |
-| 分发体积 | 0 | **0（系统自带）** | ~336MB |
 
-OneOCR 与 Windows 11 照片应用「扫描文本」同源（`oneocr.dll` + `oneocr.onemodel` + `onnxruntime.dll`），
+OneOCR 与 Windows 11 照片「扫描文本」同源（`oneocr.dll` + `oneocr.onemodel` + `onnxruntime.dll`），
 首次使用时复制到 `%LOCALAPPDATA%\QuickLook\LiveText\oneocr`（约 110MB，不联网）。
-调研与 ABI 细节见 [docs/live-text-research.md](docs/live-text-research.md)，基准数据见 [docs/ocr-bench-results.md](docs/ocr-bench-results.md)。
+调研见 [docs/live-text-research.md](docs/live-text-research.md)，基准见 [docs/ocr-bench-results.md](docs/ocr-bench-results.md)。
 
 ## 📖 使用
 
-1. 在资源管理器中选中图片，按空格用 QuickLook 预览
-2. 图片显示后约 0.2–0.5 秒即可直接拖选文字（无任何按钮/弹窗）
-3. `Ctrl+C` 或右键「复制文本」得到选中内容
-4. 想按自然段复制：右键「**段落复制（智能排版）**」；表格/单段落压平用「合并多行复制」
-5. 临时不想识别：右键 →「关闭文字识别」（菜单最下方），再右键可重新开启
-
-| 鼠标/键盘操作 | 效果 |
-|---|---|
-| 单击文字 | 定位光标 |
-| 拖拽文字 | 按字符选择 |
-| 双击 / 三击 | 选词 / 选行 |
-| 拖拽空白 | 平移图片 |
-| 滚轮 | 缩放（选区与识别框跟随） |
-| 鼠标移到右上角 | 工具栏淡入（另存为/反色/信息/旋转/背景色） |
-| 右键 | 复制/段落复制/合并多行/全选/取消选择/识别开关 |
+1. 选中图片或 PDF，按空格用 QuickLook 预览
+2. 显示后约 0.2–0.5 秒即可拖选文字
+3. `Ctrl+C` 或右键「复制文本」；按自然段复制用右键「段落复制（智能排版）」
+4. 临时不想识别：右键 →「关闭文字识别」（菜单最下方）
+5. PDF：`PageUp/PageDown` 翻页、滚轮缩放
 
 ## ⚙️ 配置项
 
-命名空间 `QuickLook.Plugin.ImageViewer.LiveText`（QuickLook 设置存储）。常用项：
+命名空间 `QuickLook.Plugin.ImageViewer.LiveText`（QuickLook 设置存储）：
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `LiveTextAuto` | `true` | 打开图片即自动识别 |
-| `LiveTextDim` | `false` | 识别后压暗背景（老版高亮效果） |
-| `LiveTextOcrEngine` | `oneocr` | `oneocr` 或 `winocr`（Windows.Media.Ocr 兜底） |
-| `LiveTextOcrLanguages` | `auto` | `auto`，或 `zh-Hans,en` 这类优先级串 |
+| `LiveTextAuto` | `true` | 打开即自动识别 |
+| `LiveTextDim` | `false` | 识别后压暗背景 |
+| `LiveTextOcrEngine` | `oneocr` | `oneocr` 或 `winocr` |
 | `LiveTextOcrQuality` | `1` | 0=Fast / 1=Balanced / 2=Best |
-| `LiveTextOcrMultiPass` | `true` | 多路预处理（灰度/OTSU/反色）取净新增框 |
-| `LiveTextMinConfidence` | `0.45` | 行置信度阈值（OneOCR 用词级置信度均值） |
-| `LiveTextMaxImageSize` | `2600` | 送识别前长边上限；小图会自动 2x 放大再识别 |
-| `LiveTextEnableCache` | `true` | 按「文件+选项」指纹缓存结果（LRU 5） |
-| `LiveTextMinTextHeight` | `24` | 目标字高（px），低于它允许 Fant 放大重识别 |
+| `LiveTextMinConfidence` | `0.45` | 行置信度阈值（OneOCR 用词均值） |
+| `LiveTextMaxImageSize` | `2600` | 送识别前长边上限 |
+| `LiveTextEnableCache` | `true` | OCR 结果缓存（LRU 5） |
 
 ## 🛠️ 架构
 
 ```
-QuickLook.Plugin.ImageViewer/
+QuickLook.Plugin.LiveText/
 ├── LiveText/
-│   ├── IOcrEngine.cs             # 引擎接口
-│   ├── OneOcrNative.cs           # OneOCR P/Invoke：组件定位/复制、RunOcrPipeline、行与词结果
-│   ├── OneOcrEngine.cs           # OneOCR 引擎（词级 TextRegion、小图 2x、行置信度=词均值）
-│   ├── WindowsOcrEngine.cs       # Windows.Media.Ocr 兜底 + 多路预处理 + 行聚合
-│   ├── OcrImagePreprocessor.cs   # 缩放/灰度/百分位拉伸/OTSU/反色/分块
-│   ├── OcrResultCache.cs         # OCR 结果 LRU 缓存
-│   ├── TextRegion.cs             # 区域模型（行号、词序、框、置信度）
-│   ├── TextSelectionManager.cs   # 字符级选区 + 段落重排（GetSmartParagraphText）
-│   ├── LiveTextOverlay.xaml(.cs) # 透明叠加层：命中测试、选区高亮、右键菜单
-│   └── LiveTextSettings.cs       # 设置项
-├── AnimatedImage/                # 动图解码（gif/apng/webp…）
-├── Webview/                      # 网页类文件
-├── ImagePanel.xaml(.cs)          # 主界面：自动识别入口、缩放重映射、工具栏悬停
-└── Plugin.cs                     # QuickLook 插件入口
+│   ├── OneOcrNative.cs / OneOcrEngine.cs    # 截图工具 OneOCR（P/Invoke，未公开 ABI）
+│   ├── WindowsOcrEngine.cs                  # Windows.Media.Ocr 兜底
+│   ├── OcrImagePreprocessor.cs / OcrResultCache.cs
+│   ├── TextSelectionManager.cs              # 字符级选区 + 段落重排
+│   ├── LiveTextOverlay.xaml(.cs)            # 透明叠加层：命中/高亮/右键菜单
+│   ├── LiveTextSettings.cs / OcrEngineFactory.cs
+│   └── Pdf/
+│       ├── PdfiumNative.cs                  # pdfium P/Invoke（渲染 + 文本层）
+│       └── PdfDocumentModel.cs              # 页面渲染 / 字符框→TextRegion
+├── PdfLiveTextPanel.xaml(.cs)               # PDF 阅读面板（翻页/缩放/OCR 兜底）
+├── AnimatedImage/ Webview/ ImagePanel.*     # 图片预览（沿用原插件）
+└── Plugin.cs                                # 入口：CanHandle(.pdf/图片) + Priority
 ```
-
-识别链路：`ImageLoaded` → 指纹查缓存 → `IOcrEngine.RecognizeDetailedAsync`（OneOCR，输入 BGRA 位图）→
-坐标按「引擎坐标 → 位图 DIP → 视觉树变换」映射到 overlay → 选择器以 `(LineIndex, WordIndex, 字符偏移)` 记录选区。
-缩放/滚动只重映射不重识别；旋转/反色/换图才作废重识别。
 
 ## 🔨 构建与部署
 
 环境：Windows 10/11 x64、.NET Framework 4.6.2、.NET SDK 6+、QuickLook 4.5。
 
 ```powershell
-# 1) 拉取依赖（QuickLook.Common、HtmlViewer），见 deps/README.md
-./scripts/update-deps.ps1
-
-# 2) 构建
-dotnet build QuickLook.Plugin.ImageViewer.sln -c Release
-
-# 3) 打包 + 安装到便携版 QuickLook 并重启宿主
-./scripts/pack-plugin.ps1 -Configuration Release -Install -Restart -QuickLookDir 'D:\PortableApps\QuickLook'
+./scripts/update-deps.ps1        # QuickLook.Common、HtmlViewer
+./scripts/fetch-pdfium.ps1       # pdfium.dll（30MB，不入库；优先从本机 QuickLook 复制）
+dotnet build QuickLook.Plugin.LiveText.sln -c Release
+./scripts/pack-plugin.ps1 -Configuration Release -Install -Restart
 ```
 
-**部署约定（踩过坑，务必遵守）**：
+**部署约定**：
 
-- 插件文件夹名必须带点：`QuickLook.Plugin\QuickLook.Plugin.ImageViewer`（QuickLook 只扫描 `QuickLook.Plugin.*`）
-- 旧版备份放 `QuickLook\_plugin-backups\`，**不能留在插件扫描根内**——同名程序集被多路径加载会让 WPF 报
-  「组件不具有由 URI 识别的资源」，表现为空格预览闪退
-- 插件目录里不能出现嵌套的 `QuickLook.Plugin\` 子树（打包脚本已剔除）
-- 插件保持 **AnyCPU**：宿主是 64 位进程时 JIT 成 x64，OneOCR 正常加载；不要单独钉 `PlatformTarget=x64`
-- `scripts/pack-plugin.ps1` 必须保留 UTF-8 BOM（Windows PowerShell 5.1 否则按 GBK 解析中文注释报错）
+- 插件 DLL/目录名 `QuickLook.Plugin.LiveText`（宿主只扫描 `QuickLook.Plugin.*.dll`）
+- 默认装到**用户插件目录**：便携版 `QuickLook\UserData\QuickLook.Plugin\`，非便携版 `%LOCALAPPDATA%\QuickLook\QuickLook.Plugin\`
+- 备份放 `QuickLook\_plugin-backups\`，**不能留在插件扫描根内**（同名程序集多路径加载会让 WPF 报资源错误、预览闪退）
+- 插件保持 **AnyCPU**（宿主在 64 位 Windows 上以 x64 运行，JIT 后 x64，OCR/pdfium 均可进程内加载）
+- `scripts/pack-plugin.ps1` 必须保留 UTF-8 BOM（PowerShell 5.1 按 GBK 解析中文会炸）
 
 ### 开发工具（tools/）
 
 | 目录 | 用途 |
 |---|---|
-| `ocr-bench` | net462 控制台：生成合成 OCR 样张、跑引擎、算行覆盖率与 CER |
-| `oneocr-spike` | OneOCR P/Invoke 探针：验证 ABI、置信度分布、词框间距 |
-| `para-test` | 引用插件工程，离线验证段落重排效果 |
-| `plugin-load-test` | WPF 探针：加载插件 dll 并实例化 ImagePanel，验证构建产物可加载 |
+| `dispatch-test` | 复刻宿主 PluginManager 的排序/CanHandle，验证「谁接管了这个文件」 |
+| `panel-smoke` | 无头 WPF 冒烟：实例化 PDF 面板、跑 Dispatcher，检查渲染与区域数 |
+| `pdf-probe` | PDF 探针：页面渲染、文本层 dump、OCR 验证、扫描版 PDF 生成 |
+| `oneocr-spike` / `ocr-bench` / `para-test` | OneOCR ABI、OCR 基准、段落重排验证 |
+| `plugin-load-test` | 图片插件 dll 加载/实例化冒烟 |
 
 ## 🐛 已知限制
 
-- **OneOCR 是未公开接口**：微软改版截图工具可能改动导出/模型 key，届时回退 `Windows.Media.Ocr`（`winocr`）
-- **极小字**：9px 级约 9/12 行（PaddleOCR 11/12），普通文档/截图不受影响
-- **表格**：段落复制按单元格断行保留结构，不压平；需要压平用「合并多行复制」
-- **拉丁词内字符**：按等宽比例插值切分，比例字体下选区边缘可能偏半字符
-- **动图**：跳过自动识别（逐帧识别无意义）
-- **系统要求**：OneOCR 需 Windows 11 自带截图工具；缺失时自动回退 Windows OCR（Windows 10 1903+）
+- **OneOCR 是未公开接口**，截图工具改版可能失效 → 自动回退 `winocr`
+- 该 pdfium 构建的 `FPDFText_GetRect` 恒失败，文本层改用 `FPDFText_GetCharBox`（已在代码注明）
+- PDF 页面固定按 144 DPI 渲染后缩放；超高倍放大文字会略糊（可按需改高 DPI）
+- 扫描页 OCR 受页面清晰度影响；9px 级小字约 9/12 行
+- 拉丁词内字符按比例插值切分；CJK 单字成词，选区精确
+- 动图跳过自动识别；PDF 加密文件暂不支持输入密码
 
 ## 🩺 故障排除
 
 | 现象 | 排查 |
 |---|---|
-| 空格预览闪退/回到文件信息窗 | 插件目录内是否有 `.bak-*` 同名副本或嵌套 `QuickLook.Plugin\`；备份移到 `_plugin-backups` 后重启宿主 |
-| 能预览但不能选字 | 检查 `%LOCALAPPDATA%\QuickLook\LiveText\oneocr` 三件套是否齐全；缺则删目录让插件重新复制 |
-| 状态条提示"识别到 N 处但被置信度滤掉" | `LiveTextMinConfidence` 偏高，降到 0.35 试 |
-| 识别很慢 | 调小 `LiveTextMaxImageSize`；超大扫描件可临时右键关闭识别 |
-
-## 🔮 计划
-
-- [ ] 框选一块区域直接取词（Text Grab / PowerToys 式）
-- [ ] 表格识别后转 Markdown/TSV
-- [ ] 可选 PaddleOCR 后端（极致小字精度，约 336MB 可选安装）
-- [ ] 可视化设置面板（目前改配置键）
+| 预览闪退/回文件信息窗 | 插件目录内是否有 `.bak-*` 同名副本或嵌套 `QuickLook.Plugin\` |
+| PDF 打开报 "pdfium 打不开" | `deps/pdfium/pdfium.dll` 是否随插件部署（dist 里应有 30MB 的 pdfium.dll） |
+| 图片/ PDF 没被本插件接管 | 用 `tools/dispatch-test` 查看 CanHandle 与优先级；确认没有更高的同名插件 |
+| 能预览但选不了字 | 检查 `%LOCALAPPDATA%\QuickLook\LiveText\oneocr` 三件套；缺则删目录让插件重复制 |
 
 ## 🙏 致谢
 
 - [QuickLook](https://github.com/QL-Win/QuickLook) — 宿主与插件框架
+- [pdfium](https://pdfium.googlesource.com/pdfium/) / [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) — PDF 渲染（BSD-3-Clause）
 - [Magick.NET](https://github.com/dlemstra/Magick.NET) — 图像处理
-- [Coxxs/sp-oneocr](https://github.com/Coxxs/sp-oneocr)、[AuroraWright/oneocr](https://github.com/AuroraWright/oneocr) — OneOCR 未公开 ABI 的逆向参考
-- [PaddleOCRSharp](https://github.com/raoyutian/PaddleOCRSharp) — PaddleOCR 实验后端
+- [Coxxs/sp-oneocr](https://github.com/Coxxs/sp-oneocr)、[AuroraWright/oneocr](https://github.com/AuroraWright/oneocr) — OneOCR ABI 逆向参考
 
 ## 📄 许可证
 
-[GNU General Public License v3.0](LICENSE)
-
----
-
-**注意**：使用前请安装 QuickLook 主程序，并把插件放到 `QuickLook.Plugin\QuickLook.Plugin.ImageViewer`；
-替换插件后需完全退出 QuickLook（托盘退出）再启动，宿主会影子复制插件目录。
+[GNU General Public License v3.0](LICENSE)。随包分发的 pdfium 为 BSD-3-Clause。
