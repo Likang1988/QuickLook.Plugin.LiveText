@@ -310,6 +310,28 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             }
             _selectedRectangles.Clear();
 
+            // 字符级选区：按字符比例切好的矩形（部分选中的词只亮一部分）
+            var charRects = _selectionManager.GetSelectionRectangles();
+            if (charRects != null && charRects.Count > 0)
+            {
+                foreach (var cr in charRects)
+                {
+                    if (cr.Width <= 0.5 || cr.Height <= 0.5) continue;
+                    var crr = new Rectangle
+                    {
+                        Width = cr.Width,
+                        Height = cr.Height,
+                        Fill = new SolidColorBrush(Color.FromArgb(128, 0, 120, 215)),
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(crr, cr.X);
+                    Canvas.SetTop(crr, cr.Y);
+                    MainCanvas.Children.Add(crr);
+                    _selectedRectangles.Add(crr);
+                }
+                return;
+            }
+
             if (!_selectionManager.SelectedRegions.Any())
                 return;
 
@@ -398,6 +420,23 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             return best;
         }
 
+        /// <summary>命中词并把指针横坐标换算成词内字符偏移（点/拖都按字符走）。</summary>
+        private TextRegion HitTestCaret(Point p, out int charOffset)
+        {
+            charOffset = 0;
+            var r = HitTestNearest(p);
+            if (r == null) return null;
+            var box = r.BoundingBox;
+            var len = r.Text == null ? 0 : r.Text.Length;
+            if (len <= 0 || box.Width <= 0) return r;
+            var ratio = (p.X - box.Left) / box.Width;
+            var offset = (int)Math.Round(ratio * len);
+            if (offset < 0) offset = 0;
+            if (offset > len) offset = len;
+            charOffset = offset;
+            return r;
+        }
+
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
@@ -406,12 +445,29 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 return;
             
             var position = e.GetPosition(MainCanvas);
-            var hitRegion = HitTestNearest(position);
+            var caret = 0;
+            var hitRegion = HitTestCaret(position, out caret);
             if (hitRegion != null)
             {
-                _isDragging = true;
-                _selectionStartRegion = hitRegion;
-                _selectionManager.StartSelection(hitRegion, Keyboard.Modifiers.HasFlag(ModifierKeys.Control));
+                if (e.ClickCount >= 3)
+                {
+                    // 三击选整行
+                    _selectionManager.SelectLine(hitRegion);
+                    _isDragging = false;
+                }
+                else if (e.ClickCount == 2)
+                {
+                    // 双击选整词
+                    _selectionManager.SelectWord(hitRegion);
+                    _isDragging = false;
+                }
+                else
+                {
+                    // 单击定位光标，随后拖拽按字符扩展
+                    _isDragging = true;
+                    _selectionStartRegion = hitRegion;
+                    _selectionManager.SelectCaret(hitRegion, caret);
+                }
                 CaptureMouse();
             }
             else
@@ -444,10 +500,11 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
             if (_isDragging)
             {
-                var currentRegion = HitTestNearest(position);
-                if (currentRegion != null && currentRegion != _lastHoveredRegion)
+                var caret = 0;
+                var currentRegion = HitTestCaret(position, out caret);
+                if (currentRegion != null)
                 {
-                    _selectionManager.UpdateSelection(currentRegion);
+                    _selectionManager.ExtendTo(currentRegion, caret);
                     _lastHoveredRegion = currentRegion;
                 }
                 e.Handled = true;
@@ -564,7 +621,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                     
                 case Key.C when Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
                     // Ctrl+C 复制选中文本
-                    if (_selectionManager.SelectedRegions.Any())
+                    if (_selectionManager.HasSelection)
                     {
                         var text = _selectionManager.GetSelectedText();
                         if (!string.IsNullOrEmpty(text))

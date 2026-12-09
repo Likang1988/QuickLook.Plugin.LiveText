@@ -23,12 +23,20 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public float x1, y1, x2, y2, x3, y3, x4, y4;
     }
 
+    internal sealed class OneOcrWordResult
+    {
+        public string Text;
+        public OneOcrBox Box;
+        public float Confidence;
+    }
+
     internal sealed class OneOcrLineResult
     {
         public string Text;
         public OneOcrBox Box;
         public float Confidence;
         public int WordCount;
+        public List<OneOcrWordResult> Words = new List<OneOcrWordResult>();
     }
 
     /// <summary>
@@ -65,6 +73,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         private delegate uint GetLineWordCountFn(long line, out ulong count);
         private delegate uint GetWordFn(long line, ulong index, out long word);
         private delegate uint GetWordConfidenceFn(long word, out float confidence);
+        private delegate uint GetWordContentFn(long word, out IntPtr text);
+        private delegate uint GetWordBoxFn(long word, out IntPtr box);
         private delegate void ReleaseFn(long handle);
 
         private IntPtr _module;
@@ -80,6 +90,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         private GetLineWordCountFn _getLineWordCount;
         private GetWordFn _getWord;
         private GetWordConfidenceFn _getWordConfidence;
+        private GetWordContentFn _getWordContent;
+        private GetWordBoxFn _getWordBox;
         private ReleaseFn _releaseResult;
 
         public string EngineDir { get; private set; }
@@ -100,6 +112,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             _getLineWordCount = Bind<GetLineWordCountFn>("GetOcrLineWordCount");
             _getWord = Bind<GetWordFn>("GetOcrWord");
             _getWordConfidence = Bind<GetWordConfidenceFn>("GetOcrWordConfidence");
+            _getWordContent = Bind<GetWordContentFn>("GetOcrWordContent");
+            _getWordBox = Bind<GetWordBoxFn>("GetOcrWordBoundingBox");
             _releaseResult = Bind<ReleaseFn>("ReleaseOcrResult");
 
             var createInit = Bind<CreateInitOptionsFn>("CreateOcrInitOptions");
@@ -182,6 +196,19 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                         {
                             int style;
                             item.Confidence = _getLineStyle(line, out style, out var sc) == 0 && sc > 0.5f ? sc : 0.9f;
+                        }
+                        for (ulong wi = 0; wi < wc; wi++)
+                        {
+                            long wh;
+                            if (_getWord(line, wi, out wh) != 0) continue;
+                            var wr = new OneOcrWordResult();
+                            IntPtr wt, wb;
+                            if (_getWordContent(wh, out wt) == 0) wr.Text = PtrToUtf8(wt);
+                            if (_getWordBox(wh, out wb) == 0 && wb != IntPtr.Zero)
+                                wr.Box = (OneOcrBox)Marshal.PtrToStructure(wb, typeof(OneOcrBox));
+                            float wcf2;
+                            if (_getWordConfidence(wh, out wcf2) == 0) wr.Confidence = wcf2;
+                            if (!string.IsNullOrEmpty(wr.Text)) item.Words.Add(wr);
                         }
                         if (string.IsNullOrWhiteSpace(item.Text)) continue;
                         list.Add(item);

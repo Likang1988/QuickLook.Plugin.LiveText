@@ -96,10 +96,29 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 return result;
             }
 
-            var regions = new List<TextRegion>(lines.Count);
-            for (var i = 0; i < lines.Count; i++)
+            var regions = new List<TextRegion>(lines.Count * 4);
+            var lineOrdinal = 0;
+            foreach (var line in lines)
             {
-                var line = lines[i];
+                var words = line.Words;
+                if (words.Count > 0)
+                {
+                    var wi = 0;
+                    foreach (var word in words)
+                    {
+                        var wr = MapBox(word.Box, scale);
+                        if (wr.IsEmpty) continue;
+                        var wc = Math.Max(0.3, Math.Min(0.99, word.Confidence <= 0f ? (line.Confidence <= 0f ? 0.9f : line.Confidence) : word.Confidence));
+                        regions.Add(new TextRegion(word.Text, wr, wc)
+                        {
+                            LineIndex = lineOrdinal,
+                            WordIndex = wi++,
+                            Corners = RectCorners(wr)
+                        });
+                    }
+                    lineOrdinal++;
+                    continue;
+                }
                 var b = line.Box;
                 var x0 = Math.Min(Math.Min(b.x1, b.x2), Math.Min(b.x3, b.x4)) / scale;
                 var y0 = Math.Min(Math.Min(b.y1, b.y2), Math.Min(b.y3, b.y4)) / scale;
@@ -111,7 +130,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 var conf = Math.Max(0.3, Math.Min(0.99, line.Confidence <= 0f ? 0.8f : line.Confidence));
                 regions.Add(new TextRegion(line.Text, rect, conf)
                 {
-                    LineIndex = i,
+                    LineIndex = lineOrdinal++,
                     WordIndex = 0,
                     Corners = new List<Point>
                     {
@@ -128,6 +147,26 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             result.ElapsedMs = sw.ElapsedMilliseconds;
             if (opt.Verbose) Debug.WriteLine("[LiveText] " + result.StatusText);
             return result;
+        }
+
+        private static Rect MapBox(OneOcrBox b, double scale)
+        {
+            var s = scale <= 0 ? 1d : scale;
+            var x0 = Math.Min(Math.Min(b.x1, b.x2), Math.Min(b.x3, b.x4)) / s;
+            var y0 = Math.Min(Math.Min(b.y1, b.y2), Math.Min(b.y3, b.y4)) / s;
+            var x1 = Math.Max(Math.Max(b.x1, b.x2), Math.Max(b.x3, b.x4)) / s;
+            var y1 = Math.Max(Math.Max(b.y1, b.y2), Math.Max(b.y3, b.y4)) / s;
+            if (x1 - x0 <= 0 || y1 - y0 <= 0) return Rect.Empty;
+            return new Rect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        private static List<Point> RectCorners(Rect r)
+        {
+            return new List<Point>
+            {
+                new Point(r.X, r.Y), new Point(r.Right, r.Y),
+                new Point(r.Right, r.Bottom), new Point(r.X, r.Bottom)
+            };
         }
 
         public async Task<List<TextRegion>> RecognizeTextAsync(BitmapSource image, string language = "auto",

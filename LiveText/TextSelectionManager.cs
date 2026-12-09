@@ -1,284 +1,261 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Input;
 
 namespace QuickLook.Plugin.ImageViewer.LiveText
 {
     /// <summary>
-    /// 文本选择管理器，处理文本区域的选择逻辑
+    /// 字符级文本选择：与 Windows 照片"扫描文本"/截图工具"文本操作"一致——
+    /// 单击定位光标、拖拽按字符选中、双击选词、三击选行、Ctrl+A 全选。
+    /// 选择状态用「词区间 + 词内字符偏移」表示，渲染时把部分选中的词按字符比例切成矩形。
     /// </summary>
     public class TextSelectionManager
     {
-        private List<TextRegion> _textRegions;
-        private List<TextRegion> _selectedRegions;
-         private TextRegion _startRegion;
+        private List<TextRegion> _textRegions = new List<TextRegion>();
+        private List<TextRegion> _ordered = new List<TextRegion>();
+        private readonly List<TextRegion> _selected = new List<TextRegion>();
+        private int _anchorIndex = -1;
+        private int _anchorChar;
+        private int _focusIndex = -1;
+        private int _focusChar;
 
-        
-        /// <summary>
-        /// 当前的文本区域列表
-        /// </summary>
+        public event EventHandler<SelectionChangedEventArgs> SelectionChanged;
+        public event EventHandler<string> TextCopied;
+
         public List<TextRegion> TextRegions
         {
-            get => _textRegions ?? new List<TextRegion>();
+            get => _textRegions;
             set
             {
                 _textRegions = value ?? new List<TextRegion>();
-                ClearSelection();
+                _ordered = _textRegions.OrderBy(r => r.LineIndex).ThenBy(r => r.WordIndex).ToList();
+                ClearSelection(false);
             }
         }
-        
-        /// <summary>
-        /// 当前选中的文本区域
-        /// </summary>
-        public List<TextRegion> SelectedRegions => _selectedRegions ?? new List<TextRegion>();
-        
-        /// <summary>
-        /// 是否正在进行选择操作
-        /// </summary>
 
-        
-        /// <summary>
-        /// 选择状态改变事件
-        /// </summary>
-        public event EventHandler<SelectionChangedEventArgs> SelectionChanged;
-        
-        /// <summary>
-        /// 文本复制事件
-        /// </summary>
-        public event EventHandler<string> TextCopied;
-        
-        public TextSelectionManager()
+        public List<TextRegion> SelectedRegions => _selected;
+
+        public bool HasSelection => _selected.Count > 0;
+
+        private static int Len(TextRegion r) => r?.Text == null ? 0 : r.Text.Length;
+
+        private int IndexOf(TextRegion r)
         {
-            _textRegions = new List<TextRegion>();
-            _selectedRegions = new List<TextRegion>();
-
-        }
-        
-        public void StartSelection(TextRegion startRegion, bool isCtrlPressed)
-        {
-            _startRegion = startRegion;
-            if (!isCtrlPressed)
-            {
-                ClearSelection();
-            }
-
-            // 单击即选中整行：选择单位是行（OCR 自己的分行），不是单个词框
-            foreach (var region in TextRegions)
-            {
-                if (region.LineIndex != startRegion.LineIndex || region.IsSelected) continue;
-                region.IsSelected = true;
-                _selectedRegions.Add(region);
-            }
-
-            OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, true));
+            if (r == null) return -1;
+            for (var i = 0; i < _ordered.Count; i++)
+                if (ReferenceEquals(_ordered[i], r)) return i;
+            return -1;
         }
 
-        public void UpdateSelection(TextRegion endRegion)
+        public void SelectCaret(TextRegion region, int charOffset)
         {
-            if (_startRegion == null || endRegion == null) return;
+            var i = IndexOf(region);
+            if (i < 0) return;
+            _anchorIndex = i;
+            _anchorChar = Math.Max(0, Math.Min(Len(region), charOffset));
+            _focusIndex = _anchorIndex;
+            _focusChar = _anchorChar;
+            Rebuild();
+        }
 
-            ClearSelection();
+        public void ExtendTo(TextRegion region, int charOffset)
+        {
+            if (_anchorIndex < 0 || region == null) return;
+            var i = IndexOf(region);
+            if (i < 0) return;
+            _focusIndex = i;
+            _focusChar = Math.Max(0, Math.Min(Len(region), charOffset));
+            Rebuild();
+        }
 
-            // 行区间连续覆盖：起笔行到落笔行之间的每一行都整行选中，跨行拖拽即跨行选段
-            var a = _startRegion.LineIndex;
-            var b = endRegion.LineIndex;
-            var lo = Math.Min(a, b);
-            var hi = Math.Max(a, b);
+        public void SelectWord(TextRegion region)
+        {
+            var i = IndexOf(region);
+            if (i < 0) return;
+            _anchorIndex = i; _anchorChar = 0;
+            _focusIndex = i; _focusChar = Len(region);
+            Rebuild();
+        }
 
-            foreach (var region in TextRegions)
+        public void SelectLine(TextRegion region)
+        {
+            if (region == null || _ordered.Count == 0) return;
+            var first = -1;
+            var last = -1;
+            for (var i = 0; i < _ordered.Count; i++)
             {
-                if (region.LineIndex < lo || region.LineIndex > hi) continue;
-                region.IsSelected = true;
-                _selectedRegions.Add(region);
+                if (_ordered[i].LineIndex != region.LineIndex) continue;
+                if (first < 0) first = i;
+                last = i;
             }
+            if (first < 0) return;
+            _anchorIndex = first; _anchorChar = 0;
+            _focusIndex = last; _focusChar = Len(_ordered[last]);
+            Rebuild();
+        }
 
-            OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, true));
+        public void SelectAll()
+        {
+            if (_ordered.Count == 0) return;
+            _anchorIndex = 0;
+            _anchorChar = 0;
+            _focusIndex = _ordered.Count - 1;
+            _focusChar = Len(_ordered[_ordered.Count - 1]);
+            Rebuild();
+        }
+
+        public void StartSelection(TextRegion region, bool isCtrlPressed)
+        {
+            if (!isCtrlPressed) ClearSelection(false);
+            SelectCaret(region, 0);
+        }
+
+        public void UpdateSelection(TextRegion region)
+        {
+            ExtendTo(region, Len(region));
         }
 
         public void EndSelection(bool copyToClipboard = false)
         {
-            _startRegion = null;
-
-            if (copyToClipboard && SelectedRegions.Any())
-            {
-                var selectedText = GetSelectedText();
-                CopyTextToClipboard(selectedText);
-            }
-            
-            OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, false));
+            if (copyToClipboard && HasSelection)
+                CopyTextToClipboard(GetSelectedText());
+            Raise();
         }
-        
-        /// <summary>
-        /// 取消选择操作
-        /// </summary>
+
         public void CancelSelection()
         {
+            _anchorIndex = _focusIndex = -1;
             ClearSelection();
-            OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, false));
         }
-        
-        /// <summary>
-        /// 清除所有选择
-        /// </summary>
+
         public void ClearSelection()
         {
-            if (_selectedRegions != null)
-            {
-                foreach (var region in _selectedRegions)
-                {
-                    region.IsSelected = false;
-                }
-                _selectedRegions.Clear();
-            }
-            else
-            {
-                _selectedRegions = new List<TextRegion>();
-            }
+            ClearSelection(true);
         }
-        
 
-        
-        /// <summary>
-        /// 选择所有文本
-        /// </summary>
-        public void SelectAll()
+        private void ClearSelection(bool notify)
         {
-            ClearSelection();
-            
-            foreach (var region in TextRegions)
-            {
-                region.IsSelected = true;
-                _selectedRegions.Add(region);
-            }
-            
-            OnSelectionChanged(new SelectionChangedEventArgs(SelectedRegions, Rect.Empty, false));
+            foreach (var r in _selected) r.IsSelected = false;
+            _selected.Clear();
+            if (notify) Raise();
         }
-        
-        /// <summary>
-        /// 获取选中的文本内容
-        /// </summary>
-        /// <returns>按阅读顺序排列的文本</returns>
+
+        private void Raise()
+        {
+            SelectionChanged?.Invoke(this, new SelectionChangedEventArgs(_selected, Rect.Empty, _anchorIndex >= 0));
+        }
+
+        /// <summary>选区按词的字符区间展开，已按阅读顺序排好。</summary>
+        private IEnumerable<Tuple<TextRegion, int, int>> Segments()
+        {
+            if (_anchorIndex < 0 || _focusIndex < 0) yield break;
+            var a = Math.Min(_anchorIndex, _focusIndex);
+            var b = Math.Max(_anchorIndex, _focusIndex);
+            var forward = _anchorIndex <= _focusIndex;
+            var startChar = forward ? _anchorChar : _focusChar;
+            var endChar = forward ? _focusChar : _anchorChar;
+
+            for (var i = a; i <= b; i++)
+            {
+                var r = _ordered[i];
+                var len = Len(r);
+                var from = i == a ? Math.Min(startChar, len) : 0;
+                var to = i == b ? Math.Min(endChar, len) : len;
+                if (to <= from) continue;
+                yield return Tuple.Create(r, from, to);
+            }
+        }
+
+        private void Rebuild()
+        {
+            foreach (var r in _selected) r.IsSelected = false;
+            _selected.Clear();
+            foreach (var seg in Segments())
+            {
+                seg.Item1.IsSelected = true;
+                if (!_selected.Contains(seg.Item1)) _selected.Add(seg.Item1);
+            }
+            Raise();
+        }
+
+        /// <summary>选中文字的矩形（区域坐标系）。部分选中的词按字符比例切分。</summary>
+        public List<Rect> GetSelectionRectangles()
+        {
+            var list = new List<Rect>();
+            foreach (var seg in Segments())
+            {
+                var box = seg.Item1.BoundingBox;
+                var len = Math.Max(1, Len(seg.Item1));
+                var from = seg.Item2;
+                var to = seg.Item3;
+                if (from == 0 && to >= len)
+                {
+                    list.Add(box);
+                    continue;
+                }
+                var x0 = box.X + box.Width * from / len;
+                var x1 = box.X + box.Width * to / len;
+                if (x1 - x0 <= 0.5) continue;
+                list.Add(new Rect(x0, box.Y, x1 - x0, box.Height));
+            }
+            return list;
+        }
+
         public string GetSelectedText()
         {
-            if (!SelectedRegions.Any())
-                return string.Empty;
-            
-            // 按行和列的顺序排序
-            var sortedRegions = SelectedRegions
-                .OrderBy(r => r.LineIndex)
-                .ThenBy(r => r.WordIndex)
-                .ToList();
-            
-            var lines = new List<string>();
-            var currentLine = new List<string>();
-            int currentLineIndex = -1;
-            
-            foreach (var region in sortedRegions)
+            var sb = new StringBuilder();
+            var prevLine = -1;
+            var prevChar = '\0';
+            foreach (var seg in Segments())
             {
-                if (region.LineIndex != currentLineIndex)
-                {
-                    // 新的一行
-                    if (currentLine.Any())
-                    {
-                        // 检查是否为中文，如果是则不用空格连接
-                        var lineText = string.Join("", currentLine);
-                        if (!IsChinese(lineText))
-                        {
-                            lineText = string.Join(" ", currentLine);
-                        }
-                        lines.Add(lineText);
-                    }
-                    currentLine.Clear();
-                    currentLineIndex = region.LineIndex;
-                }
-                
-                currentLine.Add(region.Text);
+                var piece = seg.Item1.Text.Substring(seg.Item2, seg.Item3 - seg.Item2);
+                if (piece.Length == 0) continue;
+                if (prevLine >= 0 && seg.Item1.LineIndex != prevLine)
+                    sb.Append(Environment.NewLine);
+                else if (prevLine >= 0 && NeedsSpace(prevChar, piece[0]))
+                    sb.Append(' ');
+                sb.Append(piece);
+                prevLine = seg.Item1.LineIndex;
+                prevChar = piece[piece.Length - 1];
             }
-            
-            // 添加最后一行
-            if (currentLine.Any())
-            {
-                // 检查是否为中文，如果是则不用空格连接
-                var lineText = string.Join("", currentLine);
-                if (!IsChinese(lineText))
-                {
-                    lineText = string.Join(" ", currentLine);
-                }
-                lines.Add(lineText);
-            }
-            
-            return string.Join(Environment.NewLine, lines);
+            return sb.ToString();
         }
 
-        private bool IsChinese(string text)
+        private static bool NeedsSpace(char left, char right)
         {
-            if (string.IsNullOrEmpty(text))
-                return false;
-
-            int chineseCharCount = 0;
-            foreach (char c in text)
-            {
-                // CJK Unified Ideographs U+4E00..U+9FFF
-                if (c >= 0x4E00 && c <= 0x9FFF)
-                {
-                    chineseCharCount++;
-                }
-            }
-
-            // 如果中文字符超过一半，则认为是中文
-            return chineseCharCount * 2 > text.Length;
+            if (char.IsWhiteSpace(left) || char.IsWhiteSpace(right)) return false;
+            return !IsCjk(left) && !IsCjk(right);
         }
-        
-        /// <summary>
-        /// 复制文本到剪贴板
-        /// </summary>
-        /// <param name="text">要复制的文本</param>
-        private void CopyTextToClipboard(string text)
+
+        private static bool IsCjk(char c)
         {
-            if (string.IsNullOrEmpty(text))
-                return;
-            
+            return c >= 0x3000 && c <= 0x9FFF || c >= 0xFF00 && c <= 0xFFEF || c >= 0xAC00 && c <= 0xD7AF;
+        }
+
+        public void CopyTextToClipboard(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
             try
             {
                 System.Windows.Clipboard.SetText(text);
-                OnTextCopied(text);
+                TextCopied?.Invoke(this, text);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"复制文本到剪贴板失败: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine("复制文本到剪贴板失败: " + ex.Message);
             }
         }
-        
-
-        
-        /// <summary>
-        /// 触发选择状态改变事件
-        /// </summary>
-        private void OnSelectionChanged(SelectionChangedEventArgs e)
-        {
-            SelectionChanged?.Invoke(this, e);
-        }
-        
-        /// <summary>
-        /// 触发文本复制事件
-        /// </summary>
-        private void OnTextCopied(string text)
-        {
-            TextCopied?.Invoke(this, text);
-        }
     }
-    
-    /// <summary>
-    /// 选择状态改变事件参数
-    /// </summary>
+
     public class SelectionChangedEventArgs : EventArgs
     {
         public List<TextRegion> SelectedRegions { get; }
         public Rect SelectionRect { get; }
         public bool IsSelecting { get; }
-        
+
         public SelectionChangedEventArgs(List<TextRegion> selectedRegions, Rect selectionRect, bool isSelecting)
         {
             SelectedRegions = selectedRegions ?? new List<TextRegion>();
