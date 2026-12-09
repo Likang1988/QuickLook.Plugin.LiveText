@@ -575,7 +575,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             base.OnMouseRightButtonUp(e);
             
-            // 不管有没有选中都弹菜单：未选中时仍可用全选、段落复制（整页）、关闭识别
+            // 不管有没有选中都弹菜单：未选中时仍可用全选、关闭识别
             ShowContextMenu(e.GetPosition(this));
             e.Handled = true;
         }
@@ -606,18 +606,6 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             copyMenuItem.IsEnabled = _selectionManager.HasSelection;
             contextMenu.Items.Add(copyMenuItem);
 
-            // 段落复制：把 OCR 切断的行重新并回真实段落
-            var paragraphMenuItem = new MenuItem
-            {
-                Header = "段落复制（智能排版）",
-                Icon = new TextBlock { Text = "📄", FontSize = 12 }
-            };
-            paragraphMenuItem.Click += (s, e) =>
-            {
-                var t = _selectionManager.GetSmartParagraphText();
-                if (!string.IsNullOrEmpty(t)) _selectionManager.CopyTextToClipboard(t);
-            };
-            contextMenu.Items.Add(paragraphMenuItem);
             contextMenu.Items.Add(new Separator());
 
             // 全选菜单项

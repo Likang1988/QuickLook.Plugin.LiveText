@@ -282,28 +282,15 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             return list;
         }
 
+        /// <summary>
+        /// 复制文本（唯一的复制入口）：按选中内容自动判定——
+        /// 表格排成 TSV（粘 Excel 直接落格），普通文本按智能段落重排（行并回真实段落）。
+        /// </summary>
         public string GetSelectedText()
         {
-            // 选中的是表格就按列排成 TSV（粘 Excel 直接落格）；否则保持逐行文本
             var table = TableText.TryFormat(_selected);
             if (table != null) return table;
-
-            var sb = new StringBuilder();
-            var prevLine = -1;
-            var prevChar = '\0';
-            foreach (var seg in Segments())
-            {
-                var piece = seg.Item1.Text.Substring(seg.Item2, seg.Item3 - seg.Item2);
-                if (piece.Length == 0) continue;
-                if (prevLine >= 0 && seg.Item1.LineIndex != prevLine)
-                    sb.Append(Environment.NewLine);
-                else if (prevLine >= 0 && NeedsSpace(prevChar, piece[0]))
-                    sb.Append(' ');
-                sb.Append(piece);
-                prevLine = seg.Item1.LineIndex;
-                prevChar = piece[piece.Length - 1];
-            }
-            return sb.ToString();
+            return ParagraphText(_selected);
         }
 
         private static bool NeedsSpace(char left, char right)
@@ -329,7 +316,14 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public List<LineInfo> BuildLines(bool onlySelected)
         {
             var src = onlySelected && HasSelection ? _selected : _ordered;
+            return BuildLines(src);
+        }
+
+        /// <summary>按给定区域集合聚成视觉行（表格判定后的段落重排也走这里）。</summary>
+        public List<LineInfo> BuildLines(List<TextRegion> src)
+        {
             var lines = new List<LineInfo>();
+            if (src == null) return lines;
             foreach (var g in src.GroupBy(r => r.LineIndex).OrderBy(g => g.Key))
             {
                 var regions = g.OrderBy(r => r.WordIndex).ThenBy(r => r.BoundingBox.X).ToList();
@@ -363,14 +357,20 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public string GetSmartParagraphText()
         {
             // 表格优先：段落重排会把表格行揉成一段，这里先按列排成 TSV
-            var table = TableText.TryFormat(HasSelection ? _selected : _ordered);
+            var src = HasSelection ? _selected : _ordered;
+            var table = TableText.TryFormat(src);
             if (table != null) return table;
+            return ParagraphText(src);
+        }
 
-            var lines = BuildLines(true);
+        /// <summary>段落重排：行并回真实段落（表格已在外层判定过）。</summary>
+        private string ParagraphText(List<TextRegion> src)
+        {
+            var lines = BuildLines(src);
             if (lines.Count == 0) return string.Empty;
 
-            var charWidths = _ordered
-                .Where(r => !string.IsNullOrEmpty(r.Text) && r.BoundingBox.Width > 0)
+            var charWidths = src
+                .Where(r => r != null && !string.IsNullOrEmpty(r.Text) && r.BoundingBox.Width > 0)
                 .Select(r => r.BoundingBox.Width / Math.Max(1, r.Text.Length))
                 .OrderBy(v => v).ToList();
             var charW = charWidths.Count > 0 ? charWidths[charWidths.Count / 2] : 10d;
@@ -388,11 +388,22 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             var pitch = pitches.Count > 0 ? Median(pitches) : bodyHeight * 1.4;
 
             var sb = new StringBuilder();
+            var prev = '\0';
             for (var i = 0; i < lines.Count; i++)
             {
+                var text = lines[i].Text;
+                if (text.Length == 0) continue;
                 if (i > 0 && IsParagraphBreak(lines[i - 1], lines[i], pitch, bodyRight, charW))
+                {
                     sb.Append(Environment.NewLine);
-                sb.Append(lines[i].Text);
+                }
+                else if (sb.Length > 0 && NeedsSpace(prev, text[0]))
+                {
+                    // 折行并段时，拉丁词之间要补空格（CJK 不补），否则两行会粘成一个词
+                    sb.Append(' ');
+                }
+                sb.Append(text);
+                prev = text[text.Length - 1];
             }
             return sb.ToString();
         }
