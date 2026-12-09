@@ -4,7 +4,8 @@
              xmlns:liveText="clr-namespace:QuickLook.Plugin.ImageViewer.LiveText"
              x:Name="pdfPanel"
              Background="Transparent"
-             Focusable="True">
+             Focusable="True"
+             FocusVisualStyle="{x:Null}">
     <UserControl.Resources>
         <ResourceDictionary>
             <!-- 与图片预览的 CaptionButtonStyle 同款观感：透明底、主题图标色、悬停高亮、MDL2 字形。
@@ -115,6 +116,8 @@
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Padding" Value="0" />
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                         <Setter Property="Background" Value="Transparent" />
                         <Setter Property="Template">
                             <Setter.Value>
