@@ -32,13 +32,16 @@ namespace PanelSmoke
         {
             var path = args[0];
             var app = new Application();
+            var noRotate = args.Contains("--no-rotate");
             var context = new ContextObject();
+            new Plugin().Prepare(path, context);
+            Console.WriteLine("preferred=" + context.PreferredSize.Width.ToString("0") + "x" + context.PreferredSize.Height.ToString("0"));
             var panel = new PdfLiveTextPanel(context, path);
             var window = new Window
             {
                 Content = panel,
-                Width = 1100,
-                Height = 1000,
+                Width = context.PreferredSize.Width > 0 ? context.PreferredSize.Width : 1100,
+                Height = context.PreferredSize.Height > 0 ? context.PreferredSize.Height : 1000,
                 WindowStyle = WindowStyle.None,
                 ShowInTaskbar = false,
                 Left = -10000,
@@ -55,7 +58,7 @@ namespace PanelSmoke
                 {
                     // 点一次顺时针旋转 + 复制当前页，验证位图/区域一起转、剪贴板有图
                     var rotate = panel.FindName("buttonRotateRight") as Button;
-                    rotate?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (!noRotate) rotate?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     var copy = panel.FindName("buttonCopyPage") as Button;
                     copy?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     return;
@@ -93,7 +96,17 @@ namespace PanelSmoke
             var scale = GetField<System.Windows.Media.ScaleTransform>(panel, "pageScale");
 
             Console.WriteLine("thumbsTotal=" + total + " thumbsRendered=" + rendered + " selected=" + (list?.SelectedIndex ?? -1));
+            var scroll = GetField<ScrollViewer>(panel, "pageScroll");
             Console.WriteLine("rail=" + (rail?.Visibility.ToString() ?? "null") + " rotated=" + src?.PixelWidth + "x" + src?.PixelHeight + " zoom=" + (scale?.ScaleX ?? -1).ToString("0.000"));
+            if (scroll != null && src != null && scale != null)
+            {
+                var shownW = src.PixelWidth * scale.ScaleX;
+                var shownH = src.PixelHeight * scale.ScaleY;
+                Console.WriteLine("viewport=" + scroll.ViewportWidth.ToString("0") + "x" + scroll.ViewportHeight.ToString("0") +
+                                  " shown=" + shownW.ToString("0") + "x" + shownH.ToString("0") +
+                                  " gapW=" + (scroll.ViewportWidth - shownW).ToString("0") +
+                                  " gapH=" + (scroll.ViewportHeight - shownH).ToString("0"));
+            }
             window.Close();
             app.Shutdown();
             return src != null && (overlay?.TextRegions?.Count ?? 0) >= 0 ? 0 : 4;

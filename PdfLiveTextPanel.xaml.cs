@@ -277,7 +277,7 @@ namespace QuickLook.Plugin.ImageViewer
             if (double.IsNaN(contentWidth) || double.IsNaN(contentHeight) || contentWidth <= 0 || contentHeight <= 0) return;
             if (double.IsNaN(viewportWidth) || double.IsNaN(viewportHeight) || viewportWidth <= 0 || viewportHeight <= 0) return;
             // 整页可见：宽高都适配取较小比例，初始不出现滚动条
-            var scale = Math.Min((viewportWidth - 6) / contentWidth, (viewportHeight - 6) / contentHeight);
+            var scale = Math.Min((viewportWidth - 2) / contentWidth, (viewportHeight - 2) / contentHeight);
             SetZoom(scale);
         }
 

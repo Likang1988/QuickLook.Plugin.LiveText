@@ -154,8 +154,22 @@ public class Plugin : IViewer
             {
                 using (var doc = PdfiumDocument.Open(path))
                 {
+                    // 窗口按「页面比例 + 左侧缩略图栏宽度」申请：这样正文区的宽高比与页面一致，
+                    // 面板里整页适配（contain）才能真正铺满、上下不留白。
                     var pageSize = doc.GetPageSize(0);
-                    context.SetPreferredSizeFit(pageSize, 0.8d);
+                    const double railWidth = 126d;
+                    var rail = doc.PageCount > 1 ? railWidth : 0d;
+                    // 宿主窗口的内容区比窗口本身小一圈（无标题栏窗口仍有约 12 DIP 边框），
+                    // 计算时预留出来，否则正文区比例与页面不一致，contain 适配会留下上下空白。
+                    const double chrome = 16d;
+                    var work = SystemParameters.WorkArea;
+                    var maxWidth = Math.Max(320d, work.Width * 0.8d);
+                    var maxHeight = Math.Max(320d, work.Height * 0.8d);
+                    var aspect = pageSize.Width > 0 && pageSize.Height > 0 ? pageSize.Width / pageSize.Height : 1d / 1.414d;
+                    var availWidth = Math.Max(200d, maxWidth - rail - chrome);
+                    var availHeight = Math.Max(200d, maxHeight - chrome);
+                    var pageHeight = Math.Min(availHeight, availWidth / aspect);
+                    context.PreferredSize = new Size(pageHeight * aspect + rail + chrome, pageHeight + chrome);
                 }
             }
             catch

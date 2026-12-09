@@ -100,7 +100,7 @@
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto"
                           PreviewMouseWheel="OnPageWheel">
-                <Grid x:Name="pageHost" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8">
+                <Grid x:Name="pageHost" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0">
                     <Grid.LayoutTransform>
                         <ScaleTransform x:Name="pageScale" ScaleX="1" ScaleY="1" />
                     </Grid.LayoutTransform>
