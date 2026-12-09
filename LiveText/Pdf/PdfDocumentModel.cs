@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
@@ -32,28 +33,82 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
     internal sealed class PdfiumDocument : IDisposable
     {
         private IntPtr _doc;
+        private FileStream _stream;
+        private PdfiumNative.GetBlockDelegate _getBlock;
 
         public string Path { get; private set; }
         public int PageCount { get; private set; }
 
-        private PdfiumDocument(IntPtr doc, string path, int pageCount)
+        private PdfiumDocument(IntPtr doc, string path, int pageCount, FileStream stream, PdfiumNative.GetBlockDelegate getBlock)
         {
             _doc = doc;
             Path = path;
             PageCount = pageCount;
+            _stream = stream;
+            _getBlock = getBlock;
         }
 
+        /// <summary>
+        /// 用自定义读取回调打开：Windows 上 FPDF_LoadDocument 只接受 ANSI 路径，中文/其他 Unicode 文件名会失败。
+        /// 回调与 FileStream 生命周期绑定到本对象。
+        /// </summary>
         public static PdfiumDocument Open(string path)
         {
-            var doc = PdfiumNative.OpenDocument(path);
-            if (doc == IntPtr.Zero) throw new InvalidOperationException("pdfium 打不开该 PDF");
-            var count = PdfiumNative.GetPageCount(doc);
-            if (count <= 0)
+            FileStream stream = null;
+            PdfiumNative.GetBlockDelegate getBlock = null;
+            try
             {
-                PdfiumNative.CloseDocument(doc);
-                throw new InvalidOperationException("PDF 没有页面");
+                stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var length = (uint)Math.Min(int.MaxValue, stream.Length);
+                var local = stream;
+                getBlock = (IntPtr param, uint position, IntPtr buffer, uint size) =>
+                {
+                    try
+                    {
+                        lock (local)
+                        {
+                            local.Position = position;
+                            var want = (int)Math.Min(size, local.Length - position);
+                            if (want <= 0) return 0;
+                            var temp = new byte[want];
+                            var read = local.Read(temp, 0, want);
+                            if (read <= 0) return 0;
+                            Marshal.Copy(temp, 0, buffer, read);
+                            return 1;
+                        }
+                    }
+                    catch
+                    {
+                        return 0;
+                    }
+                };
+
+                var access = new PdfiumNative.FPDF_FILEACCESS
+                {
+                    FileLen = length,
+                    GetBlock = Marshal.GetFunctionPointerForDelegate(getBlock),
+                    Param = IntPtr.Zero
+                };
+                var doc = PdfiumNative.OpenDocumentFromAccess(ref access, null);
+                if (doc == IntPtr.Zero)
+                {
+                    var why = PdfiumNative.DescribeLastError();
+                    throw new InvalidOperationException("pdfium 打不开该 PDF：" + why);
+                }
+                GC.KeepAlive(getBlock);
+                var count = PdfiumNative.GetPageCount(doc);
+                if (count <= 0)
+                {
+                    PdfiumNative.CloseDocument(doc);
+                    throw new InvalidOperationException("PDF 没有页面");
+                }
+                return new PdfiumDocument(doc, path, count, stream, getBlock);
             }
-            return new PdfiumDocument(doc, path, count);
+            catch
+            {
+                try { stream?.Dispose(); } catch { }
+                throw;
+            }
         }
 
         /// <summary>页面尺寸（点，1/72 英寸）。</summary>
@@ -302,6 +357,9 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
             var doc = _doc;
             _doc = IntPtr.Zero;
             PdfiumNative.CloseDocument(doc);
+            try { _stream?.Dispose(); } catch { }
+            _stream = null;
+            _getBlock = null;
         }
     }
 }

@@ -21,6 +21,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         [DllImport(Dll)] private static extern void FPDF_InitLibrary();
         [DllImport(Dll)] private static extern void FPDF_DestroyLibrary();
         [DllImport(Dll, CharSet = CharSet.Ansi, BestFitMapping = false)] private static extern IntPtr FPDF_LoadDocument(string path, string password);
+        [DllImport(Dll)] private static extern IntPtr FPDF_LoadCustomDocument(ref FPDF_FILEACCESS fileAccess, string password);
+        [DllImport(Dll)] private static extern uint FPDF_GetLastError();
         [DllImport(Dll)] private static extern int FPDF_GetPageCount(IntPtr doc);
         [DllImport(Dll)] private static extern IntPtr FPDF_LoadPage(IntPtr doc, int index);
         [DllImport(Dll)] private static extern double FPDF_GetPageWidth(IntPtr page);
@@ -42,6 +44,17 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         [DllImport(Dll)] private static extern int FPDFText_GetText(IntPtr textPage, int startIndex, int count, IntPtr buffer);
         [DllImport(Dll)] private static extern int FPDFText_GetBoundedText(IntPtr textPage, double left, double top, double right, double bottom, IntPtr buffer, int buflen);
 
+        /// <summary>pdfium 自定义读取回调（Windows 上 FPDF_LoadDocument 只认 ANSI 路径，中文名会失败）。</summary>
+        public delegate int GetBlockDelegate(IntPtr param, uint position, IntPtr buffer, uint size);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct FPDF_FILEACCESS
+        {
+            public uint FileLen;
+            public IntPtr GetBlock;
+            public IntPtr Param;
+        }
+
         public static void EnsureInitialized()
         {
             lock (Gate)
@@ -56,6 +69,27 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         {
             EnsureInitialized();
             return FPDF_LoadDocument(path, null);
+        }
+
+        public static IntPtr OpenDocumentFromAccess(ref FPDF_FILEACCESS access, string password)
+        {
+            EnsureInitialized();
+            return FPDF_LoadCustomDocument(ref access, password);
+        }
+
+        public static uint GetLastError() => FPDF_GetLastError();
+
+        public static string DescribeLastError()
+        {
+            switch (GetLastError())
+            {
+                case 2: return "文件不存在或无法读取";
+                case 3: return "不是有效的 PDF（格式错误）";
+                case 4: return "PDF 已加密，需要密码";
+                case 5: return "PDF 有安全限制";
+                case 6: return "PDF 页面损坏";
+                default: return "未知错误";
+            }
         }
 
         public static int GetPageCount(IntPtr doc) => FPDF_GetPageCount(doc);
