@@ -35,6 +35,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         private IntPtr _doc;
         private FileStream _stream;
         private PdfiumNative.GetBlockDelegate _getBlock;
+        // pdfium 的 document 句柄不是线程安全的；缩略图与正文渲染并发时要串行化
+        private readonly object _gate = new object();
 
         public string Path { get; private set; }
         public int PageCount { get; private set; }
@@ -114,19 +116,30 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         /// <summary>页面尺寸（点，1/72 英寸）。</summary>
         public Size GetPageSize(int index)
         {
-            var page = PdfiumNative.LoadPage(_doc, index);
-            if (page == IntPtr.Zero) return new Size(595, 842);
-            try
+            lock (_gate)
             {
-                return new Size(PdfiumNative.PageWidth(page), PdfiumNative.PageHeight(page));
-            }
-            finally
-            {
-                PdfiumNative.ClosePage(page);
+                var page = PdfiumNative.LoadPage(_doc, index);
+                if (page == IntPtr.Zero) return new Size(595, 842);
+                try
+                {
+                    return new Size(PdfiumNative.PageWidth(page), PdfiumNative.PageHeight(page));
+                }
+                finally
+                {
+                    PdfiumNative.ClosePage(page);
+                }
             }
         }
 
         public PdfPageData RenderPage(int index, double pxPerPoint)
+        {
+            lock (_gate)
+            {
+                return RenderPageCore(index, pxPerPoint);
+            }
+        }
+
+        private PdfPageData RenderPageCore(int index, double pxPerPoint)
         {
             var page = PdfiumNative.LoadPage(_doc, index);
             if (page == IntPtr.Zero) throw new InvalidOperationException("pdfium 打不开第 " + (index + 1) + " 页");

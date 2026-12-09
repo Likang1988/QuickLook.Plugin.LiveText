@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using QuickLook.Common.Plugin;
 using QuickLook.Plugin.ImageViewer.LiveText;
 using QuickLook.Plugin.ImageViewer.LiveText.Pdf;
@@ -14,13 +16,14 @@ using QuickLook.Plugin.ImageViewer.LiveText.Pdf;
 namespace QuickLook.Plugin.ImageViewer
 {
     /// <summary>
-    /// PDF 实况文本面板：pdfium 渲染页面，文本层直接转词级区域；
-    /// 扫描页（无文本层）退回 OneOCR。选区/段落复制复用 LiveTextOverlay。
+    /// PDF 实况文本面板：pdfium 渲染页面，文本层直接转词级区域；扫描页（无文本层）退回 OneOCR。
+    /// 交互对齐原 PDFViewer：左侧缩略图导航、滚轮翻页、Ctrl+滚轮缩放、页面内拖选复制。
     /// 缩放用 LayoutTransform，区域坐标与页面位图同空间，无需重映射。
     /// </summary>
     public partial class PdfLiveTextPanel : UserControl, IDisposable
     {
-        private const double RenderPxPerPoint = 2.0;   // 页面按 144 DPI 渲染
+        private const double RenderPxPerPoint = 2.0;   // 正文按 144 DPI 渲染
+        private const double ThumbWidth = 104;         // 缩略图目标宽度（DIP）
         private const double MinZoom = 0.25;
         private const double MaxZoom = 4.0;
 
@@ -29,11 +32,13 @@ namespace QuickLook.Plugin.ImageViewer
         private readonly LiveTextSettings _settings;
         private readonly IOcrEngine _ocrEngine;
         private readonly Dictionary<int, List<TextRegion>> _pageRegionCache = new Dictionary<int, List<TextRegion>>();
+        private readonly ObservableCollection<PageThumb> _thumbs = new ObservableCollection<PageThumb>();
+        private readonly HashSet<int> _thumbLoading = new HashSet<int>();
         private PdfiumDocument _document;
-        private CancellationTokenSource _cts;
         private int _pageIndex;
         private double _zoom = 1.0;
         private bool _loading;
+        private bool _suppressSelection;
 
         public PdfLiveTextPanel(ContextObject context, string path)
         {
@@ -45,10 +50,10 @@ namespace QuickLook.Plugin.ImageViewer
 
             liveTextOverlay.QuietMode = true;
             liveTextOverlay.DimBackground = false;
+            thumbList.ItemsSource = _thumbs;
 
             Loaded += OnLoaded;
             KeyDown += OnKeyDown;
-            PreviewMouseWheel += OnPreviewMouseWheel;
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -56,6 +61,8 @@ namespace QuickLook.Plugin.ImageViewer
             try
             {
                 _document = await Task.Run(() => PdfiumDocument.Open(_path));
+                for (var i = 0; i < _document.PageCount; i++)
+                    _thumbs.Add(new PageThumb(i));
                 await LoadPageAsync(0);
                 Focus();
             }
@@ -71,7 +78,6 @@ namespace QuickLook.Plugin.ImageViewer
             if (_document == null || _loading || index < 0 || index >= _document.PageCount) return;
             _loading = true;
             _context.IsBusy = true;
-            CancelOcr();
             try
             {
                 _pageIndex = index;
@@ -100,6 +106,12 @@ namespace QuickLook.Plugin.ImageViewer
                 liveTextOverlay.TextRegions = regions;
                 pageInfo.Text = (index + 1) + " / " + _document.PageCount;
                 statusText.Text = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + regions.Count + " 处";
+
+                _suppressSelection = true;
+                thumbList.SelectedIndex = index;
+                thumbList.ScrollIntoView(thumbList.SelectedItem);
+                _suppressSelection = false;
+
                 FitToWidth();
             }
             catch (Exception ex)
@@ -113,7 +125,7 @@ namespace QuickLook.Plugin.ImageViewer
             }
         }
 
-        private async Task<List<TextRegion>> RecognizePageAsync(System.Windows.Media.Imaging.BitmapSource bitmap)
+        private async Task<List<TextRegion>> RecognizePageAsync(BitmapSource bitmap)
         {
             if (_ocrEngine == null || bitmap == null) return new List<TextRegion>();
             try
@@ -130,10 +142,59 @@ namespace QuickLook.Plugin.ImageViewer
             }
         }
 
+        /// <summary>缩略图进入视口才渲染（列表虚拟化 + 缓存）。</summary>
+        private async void OnThumbLoaded(object sender, RoutedEventArgs e)
+        {
+            var thumb = (sender as Image)?.DataContext as PageThumb;
+            if (thumb == null || thumb.Thumb != null || _document == null) return;
+            if (!_thumbLoading.Add(thumb.Index)) return;
+            try
+            {
+                var size = await Task.Run(() => _document.GetPageSize(thumb.Index));
+                var scale = size.Width > 0 ? ThumbWidth / size.Width : 0.15;
+                if (scale <= 0) scale = 0.15;
+                var data = await Task.Run(() => _document.RenderPage(thumb.Index, scale));
+                thumb.Thumb = data.ToBitmapSource();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[LiveText][PDF] 缩略图失败: " + ex.Message);
+            }
+            finally
+            {
+                _thumbLoading.Remove(thumb.Index);
+            }
+        }
+
+        private void OnThumbSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_suppressSelection) return;
+            if (thumbList.SelectedItem is PageThumb thumb && thumb.Index != _pageIndex)
+                _ = LoadPageAsync(thumb.Index);
+        }
+
+        /// <summary>滚轮翻页（对齐原 PDF 插件）；Ctrl+滚轮缩放。</summary>
+        private void OnPageWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            {
+                SetZoom(_zoom * (e.Delta > 0 ? 1.1 : 1.0 / 1.1));
+            }
+            else if (e.Delta < 0)
+            {
+                _ = LoadPageAsync(_pageIndex + 1);
+            }
+            else
+            {
+                _ = LoadPageAsync(_pageIndex - 1);
+            }
+            e.Handled = true;
+        }
+
         private void FitToWidth()
         {
             if (pageImage.Width <= 0 || pageScroll.ActualWidth <= 0) return;
-            var target = Math.Max(MinZoom, Math.Min(MaxZoom, (pageScroll.ActualWidth - 24) / pageImage.Width));
+            var target = Math.Max(MinZoom, Math.Min(MaxZoom, (pageScroll.ActualWidth - 40) / pageImage.Width));
             SetZoom(target);
         }
 
@@ -142,12 +203,6 @@ namespace QuickLook.Plugin.ImageViewer
             _zoom = Math.Max(MinZoom, Math.Min(MaxZoom, zoom));
             pageScale.ScaleX = _zoom;
             pageScale.ScaleY = _zoom;
-        }
-
-        private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
-        {
-            SetZoom(_zoom * (e.Delta > 0 ? 1.1 : 1.0 / 1.1));
-            e.Handled = true;
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)
@@ -162,6 +217,16 @@ namespace QuickLook.Plugin.ImageViewer
                         return;
                     case Key.C:
                         liveTextOverlay.CopySelectedText();
+                        e.Handled = true;
+                        return;
+                    case Key.OemPlus:
+                    case Key.Add:
+                        SetZoom(_zoom * 1.1);
+                        e.Handled = true;
+                        return;
+                    case Key.OemMinus:
+                    case Key.Subtract:
+                        SetZoom(_zoom / 1.1);
                         e.Handled = true;
                         return;
                 }
@@ -196,42 +261,45 @@ namespace QuickLook.Plugin.ImageViewer
                     _ = LoadPageAsync(_document?.PageCount - 1 ?? 0);
                     e.Handled = true;
                     break;
-                case Key.OemPlus:
-                case Key.Add:
-                    SetZoom(_zoom * 1.1);
-                    e.Handled = true;
-                    break;
-                case Key.OemMinus:
-                case Key.Subtract:
-                    SetZoom(_zoom / 1.1);
-                    e.Handled = true;
-                    break;
             }
         }
 
         private void OnPrevPage(object sender, RoutedEventArgs e) => _ = LoadPageAsync(_pageIndex - 1);
         private void OnNextPage(object sender, RoutedEventArgs e) => _ = LoadPageAsync(_pageIndex + 1);
 
-        private void CancelOcr()
-        {
-            try
-            {
-                _cts?.Cancel();
-                _cts?.Dispose();
-            }
-            catch
-            {
-                // ignore
-            }
-            _cts = null;
-        }
-
         public void Dispose()
         {
-            CancelOcr();
             _document?.Dispose();
             _document = null;
             pageImage.Source = null;
         }
+    }
+
+    /// <summary>左侧缩略图条目（延迟渲染）。</summary>
+    public sealed class PageThumb : INotifyPropertyChanged
+    {
+        private BitmapSource _thumb;
+
+        public PageThumb(int index)
+        {
+            Index = index;
+        }
+
+        public int Index { get; }
+
+        public string Label => (Index + 1).ToString();
+
+        public BitmapSource Thumb
+        {
+            get => _thumb;
+            set
+            {
+                if (ReferenceEquals(_thumb, value)) return;
+                _thumb = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumb)));
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
     }
 }
