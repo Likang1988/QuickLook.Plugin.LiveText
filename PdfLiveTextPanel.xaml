@@ -118,13 +118,29 @@
                         HorizontalAlignment="Right" VerticalAlignment="Top"
                         Margin="0,10,12,0" Opacity="0" IsHitTestVisible="False">
                 <Button x:Name="buttonRotateLeft" Style="{StaticResource PdfIconButton}" Content="&#x21BA;"
-                        Click="OnRotateLeft" ToolTip="逆时针旋转" />
+                        Click="OnRotateLeft">
+                    <Button.ToolTip>
+                        <TextBlock Text="逆时针旋转" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                    </Button.ToolTip>
+                </Button>
                 <Button x:Name="buttonRotateRight" Style="{StaticResource PdfIconButton}" Content="&#x21BB;"
-                        Margin="6,0,0,0" Click="OnRotateRight" ToolTip="顺时针旋转" />
+                        Margin="6,0,0,0" Click="OnRotateRight">
+                    <Button.ToolTip>
+                        <TextBlock Text="顺时针旋转" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                    </Button.ToolTip>
+                </Button>
                 <Button x:Name="buttonCopyPage" Style="{StaticResource PdfIconButton}" Content="&#xE8C8;"
-                        FontFamily="Segoe MDL2 Assets" Margin="6,0,0,0" Click="OnCopyPage" ToolTip="复制当前页为图片（无界面、2 倍分辨率）" />
+                        FontFamily="Segoe MDL2 Assets" Margin="6,0,0,0" Click="OnCopyPage">
+                    <Button.ToolTip>
+                        <TextBlock Text="复制当前页为图片（无界面，2 倍分辨率）" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                    </Button.ToolTip>
+                </Button>
                 <Button x:Name="buttonSavePage" Style="{StaticResource PdfIconButton}" Content="&#xE74E;"
-                        FontFamily="Segoe MDL2 Assets" Margin="6,0,0,0" Click="OnSavePage" ToolTip="当前页另存为 PNG" />
+                        FontFamily="Segoe MDL2 Assets" Margin="6,0,0,0" Click="OnSavePage">
+                    <Button.ToolTip>
+                        <TextBlock Text="当前页另存为 PNG" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                    </Button.ToolTip>
+                </Button>
             </StackPanel>
         </Grid>
     </Grid>
