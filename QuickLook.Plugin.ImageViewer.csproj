@@ -141,10 +141,8 @@
         </ProjectReference>
     </ItemGroup>
 
-    <!-- OneOCR（截图工具内置引擎）只有 x64；QuickLook 宿主本身是 x64 进程 -->
-    <PropertyGroup>
-        <PlatformTarget>x64</PlatformTarget>
-    </PropertyGroup>
+    <!-- 注意：宿主 QuickLook 4.5 的 PE 是 0x014c（按 32 位运行），插件必须保持 AnyCPU；
+         OneOCR 仅 x64，因此它不能进程内加载，需要走独立 x64 辅助进程。 -->
 
     <ItemGroup>
         <Compile Remove="deps\**" />

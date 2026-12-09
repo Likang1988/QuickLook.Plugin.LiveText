@@ -1,11 +1,11 @@
 ﻿<#
 .SYNOPSIS
   Assemble plugin build outputs, or (with -Install) replace the plugin folder of a local
-  QuickLook installation and restart the host. All output messages are ASCII on purpose
-  so console decodings cannot corrupt them.
-.EXAMPLE
-  ./scripts/pack-plugin.ps1                       # Release pack only
-  ./scripts/pack-plugin.ps1 -Install -Restart   # replace <QuickLook>\QuickLook.Plugin\QuickLook.Plugin.ImageViewer
+  QuickLook installation and restart the host.
+.NOTES
+  QuickLook 会把 QuickLook.Plugin 下的每个子目录当插件扫描，因此：
+  1) 备份必须放到插件扫描根之外（否则同名程序集被多路径加载，WPF 会报"资源不可用"）；
+  2) 插件目录里不能出现嵌套的 QuickLook.Plugin 子目录（deps 构建产物会带一个）。
 #>
 [CmdletBinding()]
 param(
@@ -39,6 +39,8 @@ foreach ($n in $map.Keys) {
     Copy-Item -Recurse -Force -Path (Join-Path (Join-Path $repo ($map[$n] -f $Configuration)) "*") -Destination $pkg
 }
 Remove-Item -Force (Join-Path $pkg "*.pdb") -ErrorAction SilentlyContinue
+# deps/Build 里带一个 QuickLook.Plugin 子树（HtmlViewer 的原始布局），不能带进插件目录
+Remove-Item -Recurse -Force (Join-Path $pkg "QuickLook.Plugin") -ErrorAction SilentlyContinue
 
 $dll = Get-Item (Join-Path $pkg "QuickLook.Plugin.ImageViewer.dll")
 Write-Host ("packed: " + $pkg)
@@ -49,39 +51,36 @@ if (-not $Install) {
     exit 0
 }
 
-# --- install ---
-if (-not (Test-Path (Join-Path $QuickLookDir "QuickLook.exe"))) {
-    throw ("QuickLook.exe not found under " + $QuickLookDir)
-}
+if (-not (Test-Path (Join-Path $QuickLookDir "QuickLook.exe"))) { throw ("QuickLook.exe not found under " + $QuickLookDir) }
 $dstRoot = Join-Path $QuickLookDir "QuickLook.Plugin"
 $dst = Join-Path $dstRoot "QuickLook.Plugin.ImageViewer"
-New-Item -ItemType Directory -Force -Path $dstRoot | Out-Null
+$backupRoot = Join-Path $QuickLookDir "_plugin-backups"
+New-Item -ItemType Directory -Force -Path $dstRoot, $backupRoot | Out-Null
 
-# 宿主进程持有插件程序集句柄，先停再换文件
-$proc = Get-Process QuickLook -ErrorAction SilentlyContinue
-$beforePid = if ($proc) { ($proc | ForEach-Object { $_.Id }) -join "," } else { "-" }
-Write-Host ("host before: pid=" + $beforePid)
-$hostPath = Join-Path $QuickLookDir "QuickLook.exe"
-if ($Restart -and $proc) {
-    $proc | Stop-Process -Force
-    Start-Sleep -Seconds 2
+# 清掉历史上误放在扫描根里的备份目录（会与主插件同名程序集冲突）
+Get-ChildItem $dstRoot -Directory -Filter "QuickLook.Plugin.ImageViewer.bak-*" -ErrorAction SilentlyContinue | ForEach-Object {
+    Move-Item $_.FullName (Join-Path $backupRoot $_.Name) -Force
+    Write-Host ("migrated legacy backup: " + $_.Name)
 }
 
+$proc = Get-Process QuickLook -ErrorAction SilentlyContinue
+Write-Host ("host before: pid=" + (($proc | ForEach-Object { $_.Id }) -join ","))
+$hostPath = Join-Path $QuickLookDir "QuickLook.exe"
+if ($Restart -and $proc) { $proc | Stop-Process -Force; Start-Sleep -Seconds 2 }
+
 if (Test-Path $dst) {
-    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-    $bak = "$dst.bak-$stamp"
-    Rename-Item -Path $dst -NewName (Split-Path -Leaf $bak)
-    Write-Host ("backup renamed -> " + $bak)
+    $bak = Join-Path $backupRoot ("QuickLook.Plugin.ImageViewer.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+    Move-Item $dst $bak -Force
+    Write-Host ("backup moved -> " + $bak)
 }
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
 Copy-Item -Recurse -Force -Path (Join-Path $pkg "*") -Destination $dst
-# 宿主自带 QuickLook.Common.dll（QuickLook 安装根目录），插件目录带一份只会引入版本分歧
 Remove-Item -Force (Join-Path $dst "QuickLook.Common.dll") -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force (Join-Path $dst "QuickLook.Plugin") -ErrorAction SilentlyContinue
 
-# 清掉宿主为旧插件做的影子副本，防止新加载吃旧缓存
 $shadowRoot = Join-Path $QuickLookDir "UserData\QuickLook.Plugin"
 if (Test-Path $shadowRoot) {
-    Get-ChildItem $shadowRoot -Directory | Where-Object { $_.Name -like "*ImageViewer*" } | ForEach-Object {
+    Get-ChildItem $shadowRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*ImageViewer*" } | ForEach-Object {
         Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue
         Write-Host ("shadow removed: " + $_.Name)
     }
@@ -95,8 +94,7 @@ if ($Restart) {
     Start-Process -FilePath $hostPath -WorkingDirectory $QuickLookDir
     Start-Sleep -Seconds 4
     $alive = Get-Process QuickLook -ErrorAction SilentlyContinue
-    if ($alive) { Write-Host ("host restarted: pid=" + ($alive.Id -join ",")) }
-    else { Write-Host "host NOT running after restart" }
+    if ($alive) { Write-Host ("host restarted: pid=" + ($alive.Id -join ",")) } else { Write-Host "host NOT running after restart" }
 } else {
     Write-Host "restart QuickLook (quit from tray, start again) to load the new plugin"
 }

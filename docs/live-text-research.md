@@ -128,7 +128,12 @@ Windows 11 的**截图工具**（Microsoft.ScreenSketch）与**照片应用的"�
 小字精度的可选后端，Windows OCR 作为兜底。
 
 实现：LiveText/OneOcrNative.cs（P/Invoke + 组件定位/复制）+ LiveText/OneOcrEngine.cs（IOcrEngine），
-插件平台改为 x64；设置项 LiveTextOcrEngine = oneocr | winocr。
+设置项 LiveTextOcrEngine = oneocr | winocr。
+
+**平台注意事项**：QuickLook 宿主进程是 64 位（加载 QuickLook.Native64.dll），插件保持 AnyCPU 即可随宿主 JIT 成 x64，
+不要给插件单独钉 PlatformTarget=x64——曾经这样改过一次，导致预览闪退（同目录多份同名程序集叠加时 WPF 资源解析失败，
+现场报“组件不具有由 URI 识别的资源”）。此外 **QuickLook.Plugin 扫描根里不能放 .bak 备份目录**，
+否则同名 ImageViewer 程序集会被从多个路径加载；备份请放 `QuickLook\_plugin-backups`（pack-plugin.ps1 已按此实现）。
 
 ## 七、参考链接
 
