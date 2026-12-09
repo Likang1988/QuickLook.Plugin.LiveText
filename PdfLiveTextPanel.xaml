@@ -36,6 +36,44 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- 缩略图栏用的细滚动条：7px、半透明滑块、无箭头，悬停才变亮 -->
+            <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
+                <Setter Property="Width" Value="7" />
+                <Setter Property="MinWidth" Value="7" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid Background="Transparent">
+                                <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"
+                                                      Background="Transparent" BorderThickness="0" />
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb>
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border x:Name="thumbBorder" Background="#4DFFFFFF" CornerRadius="3" Margin="1,2" />
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="thumbBorder" Property="Background" Value="#B3FFFFFF" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"
+                                                      Background="Transparent" BorderThickness="0" />
+                                    </Track.IncreaseRepeatButton>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -57,6 +95,10 @@
                      VirtualizingStackPanel.IsVirtualizing="True"
                      VirtualizingStackPanel.VirtualizationMode="Recycling"
                      SelectionChanged="OnThumbSelectionChanged">
+                <ListBox.Resources>
+                    <!-- 缩略图栏用细滚动条（不影响右侧页面滚动条） -->
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}" />
+                </ListBox.Resources>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="0,4" HorizontalAlignment="Center">
