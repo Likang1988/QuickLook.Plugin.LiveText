@@ -88,8 +88,26 @@ namespace OneOcrSpike
                     var lines = Run(pipeline, po, f);
                     t.Stop();
                     var chars = lines.Sum(x => x.Text.Length);
-                    Console.WriteLine(string.Format("{0}: lines={1} chars={2} {3}ms avg-word-conf=[{4}]", Path.GetFileName(f), lines.Count, chars, t.ElapsedMilliseconds,
-                        string.Join(",", lines.Select(x => x.Words + ":" + x.Conf.ToString("0.00")))));
+                    Console.WriteLine(string.Format("{0}: lines={1} chars={2} {3}ms", Path.GetFileName(f), lines.Count, chars, t.ElapsedMilliseconds));
+                    if (lines.Count > 1)
+                    {
+                        var boxes = lines.Select(l => new[] { Math.Min(l.Box.x1, l.Box.x4), Math.Min(l.Box.y1, l.Box.y2), Math.Max(l.Box.x3, l.Box.x2), Math.Max(l.Box.y3, l.Box.y4) }).ToList();
+                        boxes.Sort((a, b) => a[1].CompareTo(b[1]));
+                        var gaps = new List<float>();
+                        var indents = new List<float>();
+                        var lefts = boxes.Select(b => b[0]).ToList();
+                        var minLeft = lefts.Min();
+                        for (int i = 1; i < boxes.Count; i++)
+                        {
+                            var h = Math.Max(1f, boxes[i][3] - boxes[i][1]);
+                            gaps.Add((boxes[i][1] - boxes[i - 1][3]) / h);
+                        }
+                        foreach (var l in lefts) indents.Add((l - minLeft) / Math.Max(1f, boxes[0][3] - boxes[0][1]));
+                        gaps.Sort(); indents.Sort();
+                        Func<List<float>, string> stat = g => string.Format("n={0} p05={1:0.00} p25={2:0.00} p50={3:0.00} p75={4:0.00} p95={5:0.00} max={6:0.00}", g.Count, g[g.Count * 5 / 100], g[g.Count * 25 / 100], g[g.Count / 2], g[g.Count * 75 / 100], g[Math.Min(g.Count - 1, g.Count * 95 / 100)], g[g.Count - 1]);
+                        Console.WriteLine("  lineGap/height: " + stat(gaps));
+                        Console.WriteLine("  indent/height:  " + stat(indents));
+                    }
                     File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(f)), Path.GetFileNameWithoutExtension(f) + ".oneocr.txt"),
                         lines.Select(x => x.Text), new UTF8Encoding(false));
                 }

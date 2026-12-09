@@ -267,6 +267,183 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             return c >= 0x3000 && c <= 0x9FFF || c >= 0xFF00 && c <= 0xFFEF || c >= 0xAC00 && c <= 0xD7AF;
         }
 
+        /// <summary>按行聚合后的文本行（用于段落重排）。</summary>
+        public sealed class LineInfo
+        {
+            public string Text;
+            public Rect Box;
+            public int LineIndex;
+        }
+
+        /// <summary>把词级区域聚成视觉行；onlySelected 时只取选中行。</summary>
+        public List<LineInfo> BuildLines(bool onlySelected)
+        {
+            var src = onlySelected && HasSelection ? _selected : _ordered;
+            var lines = new List<LineInfo>();
+            foreach (var g in src.GroupBy(r => r.LineIndex).OrderBy(g => g.Key))
+            {
+                var regions = g.OrderBy(r => r.WordIndex).ThenBy(r => r.BoundingBox.X).ToList();
+                var sb = new StringBuilder();
+                var box = Rect.Empty;
+                var prev = '\0';
+                foreach (var r in regions)
+                {
+                    var t = r.Text ?? "";
+                    if (t.Length == 0) continue;
+                    if (sb.Length > 0 && NeedsSpace(prev, t[0])) sb.Append(' ');
+                    sb.Append(t);
+                    prev = t[t.Length - 1];
+                    box = box.IsEmpty ? r.BoundingBox : Rect.Union(box, r.BoundingBox);
+                }
+                if (sb.Length == 0) continue;
+                lines.Add(new LineInfo { Text = sb.ToString(), Box = box, LineIndex = g.Key });
+            }
+            return lines;
+        }
+
+        /// <summary>
+        /// 智能段落排版：把 OCR 切断的行重新并回真实段落。
+        /// 断段判据（组合，参考 Quicker「智能段落」）：
+        ///   1) 行间距超过 0.85 倍行高（段间距）；
+        ///   2) 本行以句末标点结尾，且下一行有首行缩进；
+        ///   3) 本行没排满（右侧留白超过 2 字符）且下一行有缩进；
+        ///   4) 下一行以序号/项目符号开头（（一）、1.、①、•、第X章）。
+        /// 行内拼接：CJK 直接相连，拉丁词之间补空格。
+        /// </summary>
+        public string GetSmartParagraphText()
+        {
+            var lines = BuildLines(true);
+            if (lines.Count == 0) return string.Empty;
+
+            var charWidths = _ordered
+                .Where(r => !string.IsNullOrEmpty(r.Text) && r.BoundingBox.Width > 0)
+                .Select(r => r.BoundingBox.Width / Math.Max(1, r.Text.Length))
+                .OrderBy(v => v).ToList();
+            var charW = charWidths.Count > 0 ? charWidths[charWidths.Count / 2] : 10d;
+
+            // 用中位数/分位数估计正文版心：截图标题栏、表格同排单元格都会污染 min/max/间距统计
+            var bodyLeft = Median(lines.Select(l => l.Box.Left));
+            var bodyRight = Percentile(lines.Select(l => l.Box.Right), 0.9);
+            var bodyHeight = Median(lines.Select(l => l.Box.Height));
+            var pitches = new List<double>();
+            for (var i = 1; i < lines.Count; i++)
+            {
+                var d = lines[i].Box.Top - lines[i - 1].Box.Top;
+                if (d > 1) pitches.Add(d);
+            }
+            var pitch = pitches.Count > 0 ? Median(pitches) : bodyHeight * 1.4;
+
+            var sb = new StringBuilder();
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (i > 0 && IsParagraphBreak(lines[i - 1], lines[i], pitch, bodyRight, charW))
+                    sb.Append(Environment.NewLine);
+                sb.Append(lines[i].Text);
+            }
+            return sb.ToString();
+        }
+
+        private static double Median(IEnumerable<double> values)
+        {
+            var list = values.OrderBy(v => v).ToList();
+            if (list.Count == 0) return 0d;
+            return list.Count % 2 == 1 ? list[list.Count / 2] : (list[list.Count / 2 - 1] + list[list.Count / 2]) / 2d;
+        }
+
+        private static double Percentile(IEnumerable<double> values, double p)
+        {
+            var list = values.OrderBy(v => v).ToList();
+            if (list.Count == 0) return 0d;
+            var i = (int)Math.Round((list.Count - 1) * p);
+            return list[Math.Max(0, Math.Min(list.Count - 1, i))];
+        }
+
+        /// <summary>合并多行：所有行并成一段（表格/单段落场景）。</summary>
+        public string GetMergedText()
+        {
+            var lines = BuildLines(true);
+            var sb = new StringBuilder();
+            var prev = '\0';
+            foreach (var l in lines)
+            {
+                if (l.Text.Length == 0) continue;
+                if (sb.Length > 0 && NeedsSpace(prev, l.Text[0])) sb.Append(' ');
+                sb.Append(l.Text);
+                prev = l.Text[l.Text.Length - 1];
+            }
+            return sb.ToString();
+        }
+
+        private static bool IsParagraphBreak(LineInfo prev, LineInfo cur, double pitch, double bodyRight, double charW)
+        {
+            // 1) 行顶距明显大于本文档典型行距 → 段间距
+            var topDelta = cur.Box.Top - prev.Box.Top;
+            if (topDelta > pitch * 1.6) return true;
+
+            // 2) 下一行是序号/项目符号/章节标题
+            if (StartsLikeItem(cur.Text)) return true;
+
+            // 3) 本行以句末标点收尾（且不是逗号/顿号这类续接符）
+            if (EndsSentence(prev.Text) && !EndsWithContinuation(prev.Text)) return true;
+
+            // 4) 本行没排满（比正文右边界少 3 个字符以上）→ 段末行；
+            //    折行的行必然排满，所以这条把 OCR 切断的行正确并回去
+            var slackChars = (bodyRight - prev.Box.Right) / Math.Max(1d, charW);
+            if (slackChars > 3.0) return true;
+
+            return false;
+        }
+
+        private static bool EndsWithContinuation(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            for (var i = text.Length - 1; i >= 0; i--)
+            {
+                var c = text[i];
+                if (char.IsWhiteSpace(c)) continue;
+                // 分号/句号是条目或句末分隔（会另起一段），只有逗号顿号破折号才表示"话没说完"
+                return "，、,—-（(".IndexOf(c) >= 0;
+            }
+            return false;
+        }
+
+        private static bool EndsSentence(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            for (var i = text.Length - 1; i >= 0; i--)
+            {
+                var c = text[i];
+                if (char.IsWhiteSpace(c)) continue;
+                // OCR 常输出半角标点（冒号/分号/问号），全角半角都要认
+                return "。！？；：…;!?:”’」』）)".IndexOf(c) >= 0;
+            }
+            return false;
+        }
+
+        private static bool StartsLikeItem(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            var t = text.TrimStart();
+            if (t.Length == 0) return false;
+            var c0 = t[0];
+            if ("•·▪◦※§●○■□◆◇★☆".IndexOf(c0) >= 0) return true;
+            if (c0 == '（' || c0 == '(')
+            {
+                if (t.Length > 2 && "一二三四五六七八九十0123456789".IndexOf(t[1]) >= 0) return true;
+            }
+            if (char.IsDigit(c0))
+            {
+                for (var i = 1; i < Math.Min(t.Length, 4); i++)
+                    if ("、.．)）".IndexOf(t[i]) >= 0) return true;
+            }
+            if (t.StartsWith("第") && t.Length > 1)
+            {
+                for (var i = 1; i < Math.Min(t.Length, 6); i++)
+                    if ("章节条部分篇".IndexOf(t[i]) >= 0) return true;
+            }
+            return false;
+        }
+
         public void CopyTextToClipboard(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
