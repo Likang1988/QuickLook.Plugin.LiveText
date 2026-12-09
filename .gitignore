@@ -10,6 +10,8 @@ deps/Build/
 *.nupkg
 TestResults/
 tools/ocr-bench/samples*/
+*.paddle.txt
+tools/ocr-spike/bin/
 tools/ocr-bench/bench-out/
 dist/
 
