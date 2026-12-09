@@ -74,6 +74,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
     private IOcrEngine _ocrEngine;
     private LiveTextSettings _liveTextSettings;
     private bool _isLiveTextEnabled;
+    private bool _liveTextAvailable;
     private bool _isOcrProcessing;
     private CancellationTokenSource _ocrCancellationTokenSource;
 
@@ -105,6 +106,8 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             ContextObject.IsBusy = false;
             _originalSource = viewPanelImage.Source as BitmapSource;
             Source = _originalSource;
+            // 图片就绪后按设置自动识别文字（类微信/照片：打开即可选字）
+            TryStartAutoLiveText();
             //UpdateSizeInfo();
         };
 
@@ -528,6 +531,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         var newZoom = ZoomFactor + ZoomFactor * (delta.Scale.X - 1);
 
         Zoom(newZoom);
+        RemapOcrOverlay();
 
         viewPanel.ScrollToHorizontalOffset(viewPanel.HorizontalOffset - delta.Translation.X);
         viewPanel.ScrollToVerticalOffset(viewPanel.VerticalOffset - delta.Translation.Y);
@@ -586,7 +590,8 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
 
     private void ViewPanel_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (IsLiveTextEnabled)
+        // 自动模式常驻识别，不要因为滚轮缩放就退出；手动模式保留"滚轮退出识别"的手感
+        if (IsLiveTextEnabled && !(_liveTextSettings?.AutoLiveText ?? false))
         {
             OnLiveTextOnClick(this, null);
         }
@@ -604,6 +609,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         var newZoom = ZoomFactor + ZoomFactor * e.Delta / 120 * 0.1;
 
         Zoom(newZoom);
+        RemapOcrOverlay();
 
         //UpdateSizeInfo();
     }
@@ -629,6 +635,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         UpdateZoomToFitFactor();
 
         Zoom(ZoomToFitFactor, false, true);
+        RemapOcrOverlay();
     }
 
     private void UpdateZoomToFitFactor()
@@ -649,6 +656,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
     {
         ZoomToFitFactor = 1;
         Zoom(1d, true, ZoomToFit);
+        RemapOcrOverlay();
     }
 
     public void Zoom(double factor, bool suppressEvent = false, bool isToFit = false)
@@ -787,11 +795,52 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
                 _ocrEngine = new WindowsOcrEngine();
                 isAvailable = await _ocrEngine.IsAvailableAsync();
             }
+            _liveTextAvailable = isAvailable;
             LiveTextIconVisibility = isAvailable ? Visibility.Visible : Visibility.Collapsed;
+            TryStartAutoLiveText();
         }
         catch
         {
+            _liveTextAvailable = false;
             LiveTextIconVisibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// 打开图片即自动识别（类微信图片体验）：不点按钮、不压暗背景、不弹状态条。
+    /// 只对静态图片启用；动图每帧变化会反复识别，跳过。
+    /// </summary>
+    private void TryStartAutoLiveText()
+    {
+        if (!_liveTextAvailable || _source == null || IsLiveTextEnabled) return;
+        if (_liveTextSettings == null || !_liveTextSettings.AutoLiveText) return;
+        if (IsAnimatedLikeSource()) return;
+
+        liveTextOverlay.QuietMode = true;
+        liveTextOverlay.DimBackground = _liveTextSettings.DimTextBackground;
+        liveTextOverlay.IsHitTestVisible = true;
+
+        // 等布局完成再开识别，保证 MapRegionsToOverlay 能取到正确的视觉变换
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_source == null || IsLiveTextEnabled) return;
+            IsLiveTextEnabled = true;
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private bool IsAnimatedLikeSource()
+    {
+        try
+        {
+            var path = LocalFilePath();
+            if (string.IsNullOrEmpty(path)) return false;
+            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            return ext == ".gif" || ext == ".apng" || ext == ".webp" || ext == ".svg"
+                || ext == ".ani" || ext == ".cur" || ext == ".avif";
+        }
+        catch
+        {
+            return false;
         }
     }
 

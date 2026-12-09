@@ -94,6 +94,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             LoadSettings();
         }
         
+        /// <summary>是否压暗非文字区域（默认关，保持图片原样）。</summary>
+        public bool DimBackground { get; set; }
+
+        /// <summary>安静模式：不弹出状态条/操作提示，只保留选择与复制。</summary>
+        public bool QuietMode { get; set; }
+
         private void LoadSettings()
         {
             // TODO: 需要从实例获取设置
@@ -106,6 +112,11 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         /// <param name="message">状态消息</param>
         public void ShowStatus(string message)
         {
+            if (QuietMode)
+            {
+                System.Diagnostics.Debug.WriteLine("[LiveText] " + message);
+                return;
+            }
             StatusText.Text = message;
             StatusIndicator.Visibility = Visibility.Visible;
             StatusChanged?.Invoke(this, message);
@@ -148,10 +159,10 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             //     CreateTextBoundRectangles();
             // }
             
-            // 更新遮罩效果
+            // 更新遮罩效果（安静模式下不压暗）
             UpdateMask();
-            
-            ShowHelpTip();
+
+            if (!QuietMode) ShowHelpTip();
         }
         
         /// <summary>
@@ -181,6 +192,14 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             var maskPath = FindName("MaskPath") as Path;
             if (maskPath == null) return;
+
+            // 默认不压暗：微信/照片式体验要求识别前后画面完全一致
+            if (!DimBackground)
+            {
+                maskPath.Visibility = Visibility.Collapsed;
+                return;
+            }
+            maskPath.Visibility = Visibility.Visible;
             
             // 如果控件尺寸还未确定，延迟更新
             if (ActualWidth <= 0 || ActualHeight <= 0)

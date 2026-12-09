@@ -76,6 +76,20 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             set => SettingHelper.Set("LiveTextOcrEngine", value, NS);
         }
 
+        /// <summary>打开图片即自动识别文字，无需点实况文本按钮（类微信/照片体验）。</summary>
+        public bool AutoLiveText
+        {
+            get => SettingHelper.Get("LiveTextAuto", true, NS);
+            set => SettingHelper.Set("LiveTextAuto", value, NS);
+        }
+
+        /// <summary>识别后压暗图片背景（默认关闭：微信/照片式体验不改变画面）。</summary>
+        public bool DimTextBackground
+        {
+            get => SettingHelper.Get("LiveTextDim", false, NS);
+            set => SettingHelper.Set("LiveTextDim", value, NS);
+        }
+
         /// <summary>多路预处理取并集：灰度主路 + OTSU 二值化 + 反色，召回小字与低对比。</summary>
         public bool OcrMultiPass
         {
@@ -166,6 +180,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             OcrTiling = true;
             OcrMultiPass = true;
             OcrEngine = "oneocr";
+            AutoLiveText = true;
+            DimTextBackground = false;
             OcrVerbose = true;
             MinTextHeightPx = 24;
             AutoDetectText = false;
