@@ -162,6 +162,9 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             // 更新遮罩效果（安静模式下不压暗）
             UpdateMask();
 
+            // 识别框重新映射后要把已有选区重画出来（滚轮缩放不应丢高亮）
+            UpdateSelectedRegions();
+
             if (!QuietMode) ShowHelpTip();
         }
         

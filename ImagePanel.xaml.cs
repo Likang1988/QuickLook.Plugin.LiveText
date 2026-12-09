@@ -112,6 +112,8 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         };
 
         viewPanel.PreviewMouseWheel += ViewPanel_PreviewMouseWheel;
+        // 滚动（含 Ctrl+滚轮滚动、滚动条拖动）后识别框随内容移动
+        viewPanel.ScrollChanged += (s, e) => RemapOcrOverlay();
         viewPanel.MouseLeftButtonDown += ViewPanel_MouseLeftButtonDown;
         viewPanel.MouseMove += ViewPanel_MouseMove;
         viewPanel.MouseDoubleClick += ViewPanel_MouseDoubleClick;

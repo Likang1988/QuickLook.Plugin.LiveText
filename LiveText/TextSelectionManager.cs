@@ -17,10 +17,16 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         private List<TextRegion> _textRegions = new List<TextRegion>();
         private List<TextRegion> _ordered = new List<TextRegion>();
         private readonly List<TextRegion> _selected = new List<TextRegion>();
-        private int _anchorIndex = -1;
+        // 选区用 (行号, 词序, 词内偏移) 的稳定键保存：缩放/滚动会重新映射并新建
+        // TextRegion 对象，按引用记录会在重映射后丢失选区
+        private int _anchorLine = -1;
+        private int _anchorWord;
         private int _anchorChar;
-        private int _focusIndex = -1;
+        private int _focusLine = -1;
+        private int _focusWord;
         private int _focusChar;
+        private int _anchorIndex = -1;
+        private int _focusIndex = -1;
 
         public event EventHandler<SelectionChangedEventArgs> SelectionChanged;
         public event EventHandler<string> TextCopied;
@@ -32,7 +38,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             {
                 _textRegions = value ?? new List<TextRegion>();
                 _ordered = _textRegions.OrderBy(r => r.LineIndex).ThenBy(r => r.WordIndex).ToList();
-                ClearSelection(false);
+                RebindSelection();
             }
         }
 
@@ -55,8 +61,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             var i = IndexOf(region);
             if (i < 0) return;
             _anchorIndex = i;
+            _anchorLine = region.LineIndex;
+            _anchorWord = region.WordIndex;
             _anchorChar = Math.Max(0, Math.Min(Len(region), charOffset));
             _focusIndex = _anchorIndex;
+            _focusLine = _anchorLine;
+            _focusWord = _anchorWord;
             _focusChar = _anchorChar;
             Rebuild();
         }
@@ -67,6 +77,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             var i = IndexOf(region);
             if (i < 0) return;
             _focusIndex = i;
+            _focusLine = region.LineIndex;
+            _focusWord = region.WordIndex;
             _focusChar = Math.Max(0, Math.Min(Len(region), charOffset));
             Rebuild();
         }
@@ -75,8 +87,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             var i = IndexOf(region);
             if (i < 0) return;
-            _anchorIndex = i; _anchorChar = 0;
-            _focusIndex = i; _focusChar = Len(region);
+            _anchorIndex = i; _anchorLine = region.LineIndex; _anchorWord = region.WordIndex; _anchorChar = 0;
+            _focusIndex = i; _focusLine = region.LineIndex; _focusWord = region.WordIndex; _focusChar = Len(region);
             Rebuild();
         }
 
@@ -92,8 +104,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 last = i;
             }
             if (first < 0) return;
-            _anchorIndex = first; _anchorChar = 0;
-            _focusIndex = last; _focusChar = Len(_ordered[last]);
+            _anchorIndex = first; _anchorLine = _ordered[first].LineIndex; _anchorWord = _ordered[first].WordIndex; _anchorChar = 0;
+            _focusIndex = last; _focusLine = _ordered[last].LineIndex; _focusWord = _ordered[last].WordIndex; _focusChar = Len(_ordered[last]);
             Rebuild();
         }
 
@@ -101,9 +113,11 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             if (_ordered.Count == 0) return;
             _anchorIndex = 0;
+            _anchorLine = _ordered[0].LineIndex; _anchorWord = _ordered[0].WordIndex;
             _anchorChar = 0;
             _focusIndex = _ordered.Count - 1;
-            _focusChar = Len(_ordered[_ordered.Count - 1]);
+            _focusLine = _ordered[_focusIndex].LineIndex; _focusWord = _ordered[_focusIndex].WordIndex;
+            _focusChar = Len(_ordered[_focusIndex]);
             Rebuild();
         }
 
@@ -138,6 +152,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
         private void ClearSelection(bool notify)
         {
+            _anchorLine = _focusLine = -1;
+            _anchorIndex = _focusIndex = -1;
             foreach (var r in _selected) r.IsSelected = false;
             _selected.Clear();
             if (notify) Raise();
@@ -167,6 +183,36 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 if (to <= from) continue;
                 yield return Tuple.Create(r, from, to);
             }
+        }
+
+        /// <summary>识别框重映射后按逻辑键找回选区（缩放/滚动不应丢选区）。</summary>
+        private void RebindSelection()
+        {
+            if (_anchorLine < 0 || _focusLine < 0)
+            {
+                _anchorIndex = _focusIndex = -1;
+                ClearSelection(false);
+                return;
+            }
+            _anchorIndex = ResolveIndex(_anchorLine, _anchorWord);
+            _focusIndex = ResolveIndex(_focusLine, _focusWord);
+            if (_anchorIndex < 0 || _focusIndex < 0)
+            {
+                _anchorIndex = _focusIndex = -1;
+                ClearSelection(false);
+                return;
+            }
+            Rebuild();
+        }
+
+        private int ResolveIndex(int line, int word)
+        {
+            for (var i = 0; i < _ordered.Count; i++)
+            {
+                var r = _ordered[i];
+                if (r.LineIndex == line && r.WordIndex == word) return i;
+            }
+            return -1;
         }
 
         private void Rebuild()
