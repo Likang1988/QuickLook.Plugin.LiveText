@@ -119,7 +119,7 @@ dotnet build QuickLook.Plugin.LiveText.sln -c Release
 ./scripts/pack-plugin.ps1 -Configuration Release -Install -Restart
 
 # 打包成可双击安装的 .qlplugin（发布用）
-./scripts/pack-qlplugin.ps1 -Version 1.0.1
+./scripts/pack-qlplugin.ps1 -Version 1.0.2
 ```
 
 **部署约定**：
