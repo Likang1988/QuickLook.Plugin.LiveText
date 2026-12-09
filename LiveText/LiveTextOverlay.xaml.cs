@@ -560,16 +560,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         {
             base.OnMouseRightButtonUp(e);
             
-            // 如果有选中的文本，显示右键菜单
-            if (_selectionManager.SelectedRegions.Any())
-            {
-                ShowContextMenu(e.GetPosition(this));
-            }
-            else
-            {
-                // 没有选中文本时取消选择
-                _selectionManager.CancelSelection();
-            }
+            // 不管有没有选中都弹菜单：未选中时仍可用全选、段落复制（整页）、关闭识别
+            ShowContextMenu(e.GetPosition(this));
             e.Handled = true;
         }
         
@@ -596,17 +588,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                     OnTextCopied(this, text);
                 }
             };
+            copyMenuItem.IsEnabled = _selectionManager.HasSelection;
             contextMenu.Items.Add(copyMenuItem);
-            
-            // 文字识别开关（工具栏按钮已移除后的替代入口）
-            var toggleMenuItem = new MenuItem
-            {
-                Header = ToggleLiveTextMenuHeader,
-                Icon = new TextBlock { Text = "🔤", FontSize = 12 }
-            };
-            toggleMenuItem.Click += (s, e) => ToggleLiveTextRequested?.Invoke(this, EventArgs.Empty);
-            contextMenu.Items.Add(toggleMenuItem);
-            contextMenu.Items.Add(new Separator());
 
             // 段落复制：把 OCR 切断的行重新并回真实段落
             var paragraphMenuItem = new MenuItem
@@ -654,8 +637,20 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                 Icon = new TextBlock { Text = "❌", FontSize = 12 }
             };
             clearMenuItem.Click += (s, e) => _selectionManager.CancelSelection();
+            clearMenuItem.IsEnabled = _selectionManager.HasSelection;
             contextMenu.Items.Add(clearMenuItem);
-            
+
+            contextMenu.Items.Add(new Separator());
+
+            // 文字识别开关放最下方：低频操作，不干扰复制主流程
+            var toggleMenuItem = new MenuItem
+            {
+                Header = ToggleLiveTextMenuHeader,
+                Icon = new TextBlock { Text = "🔤", FontSize = 12 }
+            };
+            toggleMenuItem.Click += (s, e) => ToggleLiveTextRequested?.Invoke(this, EventArgs.Empty);
+            contextMenu.Items.Add(toggleMenuItem);
+
             // 设置菜单位置并显示
             contextMenu.PlacementTarget = this;
             contextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
