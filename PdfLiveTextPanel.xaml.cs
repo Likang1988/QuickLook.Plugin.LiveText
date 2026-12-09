@@ -44,9 +44,6 @@ namespace QuickLook.Plugin.ImageViewer
         private bool _autoFit = true;
         private bool _toolbarVisible;
         private string _ocrNote;
-        private System.Windows.Threading.DispatcherTimer _statusFadeTimer;
-        private string _lastStatusText;
-        private bool _statusHovered;
 
         public PdfLiveTextPanel(ContextObject context, string path)
         {
@@ -63,7 +60,7 @@ namespace QuickLook.Plugin.ImageViewer
             Loaded += OnLoaded;
             KeyDown += OnKeyDown;
             MouseMove += OnToolbarHover;
-            MouseLeave += (s, e) => { SetToolbarVisible(false); _statusHovered = false; };
+            MouseLeave += (s, e) => { SetToolbarVisible(false); statusBadge.SetHover(false); };
             pageScroll.SizeChanged += (s, e) =>
             {
                 if (!_autoFit) return;
@@ -416,59 +413,15 @@ namespace QuickLook.Plugin.ImageViewer
             toolbar.IsHitTestVisible = show;
         }
 
-        /// <summary>识别引擎显示名：状态徽标要区分 OneOCR 与 WinOCR（回退来源）。</summary>
-        private static string EngineLabel(IOcrEngine engine)
-        {
-            if (engine is OneOcrEngine) return "OneOCR";
-            if (engine is WindowsOcrEngine) return "WinOCR";
-            return engine?.EngineName ?? "OCR";
-        }
+        /// <summary>识别引擎显示名：见 OcrEngineLabel（与图像面板共用）。</summary>
+        private static string EngineLabel(IOcrEngine engine) => OcrEngineLabel.Of(engine);
 
-        /// <summary>左上角状态徽标：显示几秒自动淡出（失败 5 秒、正常 2.5 秒），悬停左上角重现，离开再淡出。</summary>
-        private void ShowPdfStatus(string text, bool sticky)
-        {
-            if (string.IsNullOrEmpty(text) || statusBadge == null) return;
-            _lastStatusText = text;
-            statusText.Text = text;
-            // 与工具栏同款 MDL2：成功打勾 E73E，失败警示 E7BA
-            statusGlyph.Text = sticky ? "\uE7BA" : "\uE73E";
-            SetStatusOpacity(1d);
-            if (_statusFadeTimer != null) _statusFadeTimer.Stop();
-            _statusFadeTimer = new System.Windows.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(sticky ? 5d : 2.5d)
-            };
-            _statusFadeTimer.Tick += (s, e) =>
-            {
-                _statusFadeTimer.Stop();
-                if (!_statusHovered) SetStatusOpacity(0d);
-            };
-            _statusFadeTimer.Start();
-        }
+        private void ShowPdfStatus(string text, bool sticky) => statusBadge.Show(text, sticky);
 
         private void OnStatusHover(object sender, MouseEventArgs e)
         {
-            if (statusBadge == null || string.IsNullOrEmpty(_lastStatusText)) return;
             var p = e.GetPosition(pageArea);
-            var hovered = p.X <= 480d && p.Y <= 48d;
-            if (hovered == _statusHovered) return;
-            _statusHovered = hovered;
-            if (hovered)
-            {
-                if (_statusFadeTimer != null) _statusFadeTimer.Stop();
-                statusText.Text = _lastStatusText;
-                SetStatusOpacity(1d);
-            }
-            else
-            {
-                SetStatusOpacity(0d);
-            }
-        }
-
-        private void SetStatusOpacity(double to)
-        {
-            statusBadge.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(
-                to, TimeSpan.FromMilliseconds(to > 0.5 ? 120 : 250)));
+            statusBadge.SetHover(p.X <= 480d && p.Y <= 48d);
         }
 
         private void OnKeyDown(object sender, KeyEventArgs e)

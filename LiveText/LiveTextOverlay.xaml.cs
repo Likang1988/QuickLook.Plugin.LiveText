@@ -121,6 +121,8 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             if (QuietMode)
             {
                 System.Diagnostics.Debug.WriteLine("[LiveText] " + message);
+                // 静默模式只是不弹内置黑条；事件照常广播，宿主图像面板用它驱动左上角共用徽标
+                StatusChanged?.Invoke(this, message);
                 return;
             }
             StatusText.Text = message;

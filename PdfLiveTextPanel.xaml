@@ -208,21 +208,10 @@
                 </Button>
             </StackPanel>
 
-            <!-- 左上角状态徽标：与右上角工具栏同一套视觉（方角、实底深灰、MDL2 引导图标），
-                 显示几秒自动淡出（失败驻留 5 秒），悬停左上角重现 -->
-            <Border x:Name="statusBadge" Opacity="0"
-                    HorizontalAlignment="Left" VerticalAlignment="Top"
-                    Margin="8,8,0,0" Background="#B31B1B1B" CornerRadius="2"
-                    Padding="8,4" IsHitTestVisible="False">
-                <StackPanel Orientation="Horizontal" MaxWidth="460">
-                    <TextBlock x:Name="statusGlyph" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
-                               FontSize="12" Foreground="#E6E6E6" VerticalAlignment="Center"
-                               Margin="0,1,7,0" />
-                    <TextBlock x:Name="statusText" Foreground="#E6E6E6"
-                               FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12"
-                               TextWrapping="Wrap" VerticalAlignment="Center" />
-                </StackPanel>
-            </Border>
+            <!-- 左上角状态徽标：图/PDF 共用控件（浅底深字，显示几秒自动淡出，悬停左上角重现） -->
+            <liveText:StatusBadge x:Name="statusBadge"
+                                  HorizontalAlignment="Left" VerticalAlignment="Top"
+                                  Margin="8,8,0,0" />
         </Grid>
     </Grid>
 </UserControl>

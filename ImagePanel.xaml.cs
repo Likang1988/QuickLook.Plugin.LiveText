@@ -805,6 +805,17 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             };
             liveTextOverlay.ToggleLiveTextMenuHeader = "关闭文字识别";
 
+            // 左上角状态徽标接线：QuietMode 下事件照常广播，失败类文案驻留 5 秒
+            liveTextOverlay.StatusChanged += (sender, msg) =>
+            {
+                if (string.IsNullOrEmpty(msg) || statusBadge == null) return;
+                var ok = msg.StartsWith("识别到", StringComparison.Ordinal) && !msg.Contains("滤掉");
+                statusBadge.Show(msg, !ok);
+            };
+            // handledEventsToo=true：拖拽平移等逻辑可能把 MouseMove 标成已处理，悬停检测仍要收到
+            AddHandler(MouseMoveEvent, new System.Windows.Input.MouseEventHandler(OnStatusHover), true);
+            MouseLeave += (s, e) => { if (statusBadge != null) statusBadge.SetHover(false); };
+
             // Set up event handlers for the overlay
             liveTextOverlay.TextSelected += (sender, e) => 
             {

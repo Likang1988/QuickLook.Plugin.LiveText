@@ -121,7 +121,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             get
             {
                 var n = Regions == null ? 0 : Regions.Count;
-                var s = string.Format("识别到 {0} 处 · {1} · {2}x", n,
+                var s = string.Format("识别到 {0} 处 · {1} · {2} · {3}x", n, OcrEngineLabel.ByName(EngineName),
                     string.IsNullOrEmpty(LanguagesUsed) ? "-" : LanguagesUsed, Upscale.ToString("0.#"));
                 if (Tiles > 1) s += string.Format(" · {0} 块", Tiles);
                 if (Passes > 1) s += string.Format(" · {0}路", Passes);

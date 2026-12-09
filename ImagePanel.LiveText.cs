@@ -182,6 +182,14 @@ namespace QuickLook.Plugin.ImageViewer
             return notes.Length <= 120 ? notes : notes.Substring(0, 120);
         }
 
+        /// <summary>左上角 480x48 热区悬停→徽标常驻重现，与 PDF 面板同一手感。</summary>
+        private void OnStatusHover(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (statusBadge == null) return;
+            var p = e.GetPosition(this);
+            statusBadge.SetHover(p.X <= 480d && p.Y <= 48d);
+        }
+
         /// <summary>供宿主或菜单调用：丢弃全部识别缓存。</summary>
         public static void ClearOcrCache()
         {

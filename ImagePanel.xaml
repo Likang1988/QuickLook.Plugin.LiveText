@@ -184,5 +184,10 @@
                    VerticalAlignment="Bottom"
                    Foreground="{DynamicResource WindowTextForeground}"
                    IsHitTestVisible="False"/>-->
+
+        <!-- 左上角状态徽标：与 PDF 面板共用控件，由 liveTextOverlay.StatusChanged 驱动 -->
+        <liveText:StatusBadge x:Name="statusBadge"
+                              HorizontalAlignment="Left" VerticalAlignment="Top"
+                              Margin="8,8,0,0" />
     </Grid>
 </UserControl>

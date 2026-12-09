@@ -71,12 +71,12 @@ namespace PanelSmoke
 
             var image = GetField<Image>(panel, "pageImage");
             var overlay = GetField<LiveTextOverlay>(panel, "liveTextOverlay");
-            var status = GetField<TextBlock>(panel, "statusText");
+            var status = statusMessageOf(panel);
             var src = image?.Source as BitmapSource;
             Console.WriteLine("windowShown=true");
             Console.WriteLine("pageImage=" + (src == null ? "null" : src.PixelWidth + "x" + src.PixelHeight));
             Console.WriteLine("regions=" + (overlay?.TextRegions?.Count ?? -1));
-            Console.WriteLine("status='" + (status?.Text ?? "") + "'");
+            Console.WriteLine("status='" + (status ?? "") + "'");
 
             var thumbsField = panel.GetType().GetField("_thumbs", BindingFlags.Instance | BindingFlags.NonPublic);
             var thumbs = thumbsField?.GetValue(panel) as System.Collections.IEnumerable;
@@ -116,6 +116,15 @@ namespace PanelSmoke
         {
             var f = obj.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
             return f?.GetValue(obj) as T;
+        }
+
+        /// <summary>面板左上角徽标文本：兼容旧 statusText TextBlock 与新 StatusBadge.Message。</summary>
+        private static string statusMessageOf(object panel)
+        {
+            var txt = GetField<TextBlock>(panel, "statusText");
+            if (txt != null) return txt.Text;
+            var badge = GetField<object>(panel, "statusBadge");
+            return badge?.GetType().GetProperty("Message")?.GetValue(badge) as string;
         }
     }
 }

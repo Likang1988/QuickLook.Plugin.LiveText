@@ -23,4 +23,23 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             return new WindowsOcrEngine();
         }
     }
+
+    /// <summary>引擎显示名：徽标要区分 OneOCR / WinOCR（回退来源）。</summary>
+    internal static class OcrEngineLabel
+    {
+        public static string Of(IOcrEngine engine)
+        {
+            if (engine is OneOcrEngine) return "OneOCR";
+            if (engine is WindowsOcrEngine) return "WinOCR";
+            return engine?.EngineName ?? "OCR";
+        }
+
+        /// <summary>OcrRecognitionResult.EngineName（"Snipping Tool OCR" / "Windows OCR"）→ 短名。</summary>
+        public static string ByName(string name)
+        {
+            if (string.Equals(name, "Snipping Tool OCR", StringComparison.OrdinalIgnoreCase)) return "OneOCR";
+            if (string.Equals(name, "Windows OCR", StringComparison.OrdinalIgnoreCase)) return "WinOCR";
+            return string.IsNullOrEmpty(name) ? "OCR" : name;
+        }
+    }
 }
