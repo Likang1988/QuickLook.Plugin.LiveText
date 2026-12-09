@@ -162,7 +162,8 @@ public class Plugin : IViewer
                     // 宿主窗口的内容区比窗口本身小一圈（无标题栏窗口仍有约 12 DIP 边框），
                     // 计算时预留出来，否则正文区比例与页面不一致，contain 适配会留下上下空白。
                     const double chrome = 16d;
-                    var work = SystemParameters.WorkArea;
+                    // 用"光标所在显示器"的工作区，避免主屏大、副屏小导致窗口超出副屏高度
+                    var work = TargetWorkArea.Get();
                     var maxWidth = Math.Max(320d, work.Width * 0.8d);
                     var maxHeight = Math.Max(320d, work.Height * 0.8d);
                     var aspect = pageSize.Width > 0 && pageSize.Height > 0 ? pageSize.Width / pageSize.Height : 1d / 1.414d;
