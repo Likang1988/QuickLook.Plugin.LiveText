@@ -64,7 +64,7 @@ namespace QuickLook.Plugin.ImageViewer
             {
                 if (!_autoFit) return;
                 // 布局过程中改 LayoutTransform 会触发重入测量，延后到布局完成
-                Dispatcher.BeginInvoke(new Action(FitToWidth), System.Windows.Threading.DispatcherPriority.Background);
+                Dispatcher.BeginInvoke(new Action(FitToPage), System.Windows.Threading.DispatcherPriority.Background);
             };
         }
 
@@ -82,7 +82,7 @@ namespace QuickLook.Plugin.ImageViewer
             }
             catch (Exception ex)
             {
-                statusText.Text = "PDF 打开失败：" + ex.Message;
+                Debug.WriteLine("[LiveText][PDF] 打开失败: " + ex.Message);
                 _context.IsBusy = false;
             }
         }
@@ -128,18 +128,18 @@ namespace QuickLook.Plugin.ImageViewer
                 liveTextOverlay.IsHitTestVisible = true;
                 liveTextOverlay.TextRegions = rotatedRegions;
 
-                statusText.Text = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处";
+                Debug.WriteLine("[LiveText][PDF] 第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处");
 
                 _suppressSelection = true;
                 thumbList.SelectedIndex = index;
                 thumbList.ScrollIntoView(thumbList.SelectedItem);
                 _suppressSelection = false;
 
-                if (_autoFit) FitToWidth();
+                if (_autoFit) FitToPage();
             }
             catch (Exception ex)
             {
-                statusText.Text = "第 " + (index + 1) + " 页渲染失败：" + ex.Message;
+                Debug.WriteLine("[LiveText][PDF] 第 " + (index + 1) + " 页渲染失败: " + ex.Message);
             }
             finally
             {
@@ -265,14 +265,15 @@ namespace QuickLook.Plugin.ImageViewer
             e.Handled = true;
         }
 
-        private void FitToWidth()
+        private void FitToPage()
         {
-            // 注意：图片尚未加载时 pageImage.Width 是 NaN，NaN 参与比例计算会把
+            // 以窗口高度为基准铺满（宽度超出时横向滚动）；
+            // 注意：图片尚未加载时 Width/Height 是 NaN，NaN 参与比例计算会把
             // ScaleTransform 设成 NaN，导致 WPF 测量直接抛"DesiredSize 为 NaN"
-            var width = pageImage.Width;
-            var available = pageScroll.ActualWidth;
-            if (double.IsNaN(width) || double.IsNaN(available) || width <= 0 || available <= 0) return;
-            SetZoom(Math.Max(MinZoom, Math.Min(MaxZoom, Math.Max(50, available - 24) / width)));
+            var height = pageImage.Height;
+            var available = pageScroll.ActualHeight;
+            if (double.IsNaN(height) || double.IsNaN(available) || height <= 0 || available <= 0) return;
+            SetZoom(Math.Max(MinZoom, Math.Min(MaxZoom, Math.Max(50, available - 16) / height)));
         }
 
         private void SetZoom(double zoom)

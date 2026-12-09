@@ -122,11 +122,6 @@
                 <Button x:Name="buttonRotateRight" Style="{StaticResource PdfIconButton}" Content="&#x21BB;"
                         Margin="6,0,0,0" Click="OnRotateRight" ToolTip="顺时针旋转" />
             </StackPanel>
-
-            <Border x:Name="statusBadge" Style="{StaticResource PdfBadge}"
-                    HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16,0,0,12">
-                <TextBlock x:Name="statusText" Foreground="#E6FFFFFF" FontSize="12" Text="" />
-            </Border>
         </Grid>
     </Grid>
 </UserControl>
