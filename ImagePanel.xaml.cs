@@ -741,7 +741,7 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         try
         {
             _liveTextSettings = new LiveTextSettings();
-            _ocrEngine = new WindowsOcrEngine();
+            _ocrEngine = CreateOcrEngine();
             
             // Set up event handlers for the overlay
             liveTextOverlay.TextSelected += (sender, e) => 
@@ -756,6 +756,23 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         }
     }
 
+    private IOcrEngine CreateOcrEngine()
+    {
+        var pref = (_liveTextSettings?.OcrEngine ?? "oneocr").Trim().ToLowerInvariant();
+        if (pref != "winocr")
+        {
+            try
+            {
+                return new OneOcrEngine();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[LiveText] OneOCR 引擎不可用，回退 Windows OCR: " + ex.Message);
+            }
+        }
+        return new WindowsOcrEngine();
+    }
+
     private async void CheckLiveTextAvailability()
     {
         if (_ocrEngine == null)
@@ -764,6 +781,12 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         try
         {
             var isAvailable = await _ocrEngine.IsAvailableAsync();
+            if (!isAvailable && _ocrEngine is OneOcrEngine)
+            {
+                // 截图工具组件缺失时静默回退到零依赖的 Windows OCR
+                _ocrEngine = new WindowsOcrEngine();
+                isAvailable = await _ocrEngine.IsAvailableAsync();
+            }
             LiveTextIconVisibility = isAvailable ? Visibility.Visible : Visibility.Collapsed;
         }
         catch

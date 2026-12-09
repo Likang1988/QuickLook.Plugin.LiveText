@@ -12,6 +12,9 @@ TestResults/
 tools/ocr-bench/samples*/
 *.paddle.txt
 tools/ocr-spike/bin/
+tools/oneocr-spike/oneocr/
+tools/oneocr-spike/bin/
+*.oneocr.txt
 tools/ocr-bench/bench-out/
 dist/
 

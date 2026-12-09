@@ -69,6 +69,13 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             set => SettingHelper.Set("LiveTextOcrTiling", value, NS);
         }
 
+        /// <summary>识别引擎：oneocr（截图工具内置，默认）| winocr（Windows.Media.Ocr 兜底）。</summary>
+        public string OcrEngine
+        {
+            get => SettingHelper.Get("LiveTextOcrEngine", "oneocr", NS);
+            set => SettingHelper.Set("LiveTextOcrEngine", value, NS);
+        }
+
         /// <summary>多路预处理取并集：灰度主路 + OTSU 二值化 + 反色，召回小字与低对比。</summary>
         public bool OcrMultiPass
         {
@@ -158,6 +165,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             OcrBinarize = false;
             OcrTiling = true;
             OcrMultiPass = true;
+            OcrEngine = "oneocr";
             OcrVerbose = true;
             MinTextHeightPx = 24;
             AutoDetectText = false;

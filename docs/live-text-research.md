@@ -97,7 +97,40 @@
 **备选**：若不能接受体积，可走 RapidOCR ONNX 路线（约 50MB），代价是要自己实现
 DB 后处理与 CTC 解码，工作量明显大于直接接 PaddleOCRSharp。
 
-## 六、参考链接
+## 六、更优解：复用系统内置 OneOCR（2026-12-09 追加，已落地）
+
+Windows 11 的**截图工具**（Microsoft.ScreenSketch）与**照片应用的"扫描文本"**用的是微软自家的 OneOCR 模型，
+随系统预装、离线可用：
+
+    C:\Program Files\WindowsApps\Microsoft.ScreenSketch_<ver>_x64__8wekyb3d8bbwe\SnippingTool\
+        oneocr.dll        40.7MB   （导出 CreateOcrPipeline/RunOcrPipeline/GetOcrLine* 等 23 个函数）
+        oneocr.onemodel   58.4MB
+        onnxruntime.dll   15.2MB
+
+开源参考实现揭示了未公开 ABI 与模型 key：Coxxs/sp-oneocr（C++）、AuroraWright/oneocr（Python ctypes）。
+本项目已按同一 ABI 用 P/Invoke 直连，**不下载、不分发模型**（首次使用把 3 个文件复制到
+%LOCALAPPDATA%\QuickLook\LiveText\oneocr），截图工具缺失时自动回退 Windows OCR。
+
+### 三引擎实测对比（同一批样张）
+
+| 样张（12 行真值） | Windows OCR | OneOCR | PaddleOCR |
+|---|---|---|---|
+| 01-zh-1080 | 7/12 | **12/12** | 12/12 |
+| 02-zh-small（9px 字高） | 0/12 | **9/12** | 11/12 |
+| 03-dark-term | 8/12 | **12/12** | 12/12 |
+| 04-long-4000 | 11/12 | **12/12** | 12/12 |
+| 05-mixed-1600 | 10/12 | **12/12** | 12/12 |
+| 合计 | 36/60 | **57/60** | 59/60 |
+| 单图耗时 | 0.1–0.4s | **0.17–0.38s** | 0.6–2.3s |
+| 分发体积 | 0 | **0（系统自带）** | ~336MB |
+
+结论：**OneOCR 是默认引擎**（精度接近 PaddleOCR、快 3–6 倍、零体积），PaddleOCR 仅作为需要极致
+小字精度的可选后端，Windows OCR 作为兜底。
+
+实现：LiveText/OneOcrNative.cs（P/Invoke + 组件定位/复制）+ LiveText/OneOcrEngine.cs（IOcrEngine），
+插件平台改为 x64；设置项 LiveTextOcrEngine = oneocr | winocr。
+
+## 七、参考链接
 
 - PaddleOCRSharp: https://github.com/raoyutian/PaddleOCRSharp
 - PaddleOCR（PP-OCRv6 说明）: https://www.paddleocr.ai/latest/version3.x/algorithm/PP-OCRv6/PP-OCRv6.html
