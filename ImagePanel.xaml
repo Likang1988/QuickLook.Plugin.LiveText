@@ -99,10 +99,14 @@
             </Border.Resources>
         </Border>
 
-        <StackPanel Margin="0,8,0,0"
+        <!-- 工具栏：默认隐藏，鼠标移到右上角区域才淡入，避免挡住图片 -->
+        <StackPanel x:Name="toolbarPanel"
+                    Margin="0,8,8,0"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Orientation="Horizontal">
+                    Orientation="Horizontal"
+                    Opacity="0"
+                    IsHitTestVisible="False">
             
             <Button x:Name="buttonSaveAs"
                     Width="24"

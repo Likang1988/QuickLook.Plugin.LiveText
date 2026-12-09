@@ -125,6 +125,9 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         // Initialize LiveText
         InitializeLiveText();
 
+        // 工具栏悬停显隐
+        InitializeToolbarHover();
+
         //Loaded += (s, e) => UpdateSizeInfo();
     }
 
@@ -142,6 +145,39 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
         
         // Check if LiveText should be enabled for this image
         CheckLiveTextAvailability();
+    }
+
+    private bool _toolbarVisible;
+
+    /// <summary>
+    /// 工具栏默认隐藏：鼠标进入右上角按钮区域才淡入，离开即淡出。
+    /// 用 panel 级 AddHandler(handledEventsToo) 捕获，保证 LiveText overlay
+    /// 盖在最上层时也能感知鼠标位置。
+    /// </summary>
+    private void InitializeToolbarHover()
+    {
+        AddHandler(MouseMoveEvent, new MouseEventHandler(OnPanelMouseMove), true);
+        MouseLeave += (s, e) => SetToolbarVisible(false);
+    }
+
+    private void OnPanelMouseMove(object sender, MouseEventArgs e)
+    {
+        if (toolbarPanel == null) return;
+        var p = e.GetPosition(toolbarPanel);
+        const double slack = 14;
+        var inside = p.X >= -slack && p.Y >= -slack &&
+                     p.X <= toolbarPanel.ActualWidth + slack &&
+                     p.Y <= toolbarPanel.ActualHeight + slack;
+        SetToolbarVisible(inside);
+    }
+
+    private void SetToolbarVisible(bool show)
+    {
+        if (toolbarPanel == null || _toolbarVisible == show) return;
+        _toolbarVisible = show;
+        var duration = TimeSpan.FromMilliseconds(show ? 120 : 220);
+        toolbarPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1d : 0d, duration));
+        toolbarPanel.IsHitTestVisible = show;
     }
 
     private void UpdateSizeInfo()
