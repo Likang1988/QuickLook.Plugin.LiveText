@@ -93,6 +93,20 @@ QuickLook.Plugin.LiveText/
 └── Plugin.cs                                # 入口：CanHandle(.pdf/图片) + Priority
 ```
 
+## 📦 安装
+
+### 方式一：.qlplugin 双击安装（推荐）
+
+到 [Releases](https://github.com/Likang1988/QuickLook.Plugin.LiveText/releases) 下载
+`QuickLook.Plugin.LiveText-<版本>.qlplugin`，双击预览 → 点 **Install** → 重启 QuickLook（托盘退出再启动）。
+安装位置：`QuickLook\UserData\QuickLook.Plugin\QuickLook.Plugin.LiveText\`（便携版）。
+
+> 要求：Windows 10/11 **x64**、QuickLook 4.5。发布包只带 x64 原生库（pdfium / OneOCR 均仅 x64）。
+
+### 方式二：源码构建部署
+
+见下方「构建与部署」。
+
 ## 🔨 构建与部署
 
 环境：Windows 10/11 x64、.NET Framework 4.6.2、.NET SDK 6+、QuickLook 4.5。
@@ -102,6 +116,9 @@ QuickLook.Plugin.LiveText/
 ./scripts/fetch-pdfium.ps1       # pdfium.dll（30MB，不入库；优先从本机 QuickLook 复制）
 dotnet build QuickLook.Plugin.LiveText.sln -c Release
 ./scripts/pack-plugin.ps1 -Configuration Release -Install -Restart
+
+# 打包成可双击安装的 .qlplugin（发布用）
+./scripts/pack-qlplugin.ps1 -Version 1.0.0
 ```
 
 **部署约定**：
