@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Build the LiveText plugin package, or install it into a local QuickLook.
 .NOTES
@@ -14,7 +14,8 @@ param(
     [string]$OutDir,
     [switch]$Install,
     [string]$QuickLookDir = 'D:\PortableApps\QuickLook',
-    [switch]$Restart
+    [switch]$Restart,
+    [switch]$AllowStale
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,6 +32,17 @@ foreach ($n in $map.Keys) {
     if (-not (Test-Path (Join-Path $p "$n.dll"))) {
         throw ("missing output of " + $n + " under " + $p + "; build the solution first")
     }
+}
+
+# 构建产物可能是上次编译的旧版本：源码比 DLL 新就报错，避免静默部署旧版（踩过：装了个 1.0.1 当作 1.0.2）
+$builtDll = Join-Path $repo (($map[$entryName] -f $Configuration) + "\" + $entryName + ".dll")
+$sources = @(Get-ChildItem -Recurse -File -Path (Join-Path $repo "LiveText") -Include *.cs,*.xaml -ErrorAction SilentlyContinue)
+$sources += @(Get-ChildItem -File -Path $repo -Filter *.cs)
+$sources += @(Get-ChildItem -File -Path $repo -Filter *.xaml)
+$sources += @(Get-ChildItem -File -Path $repo -Filter *.csproj)
+$newest = $sources | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($newest -and (Test-Path $builtDll) -and ($newest.LastWriteTime -gt (Get-Item $builtDll).LastWriteTime) -and (-not $AllowStale)) {
+    throw ("构建产物已过时：" + $newest.FullName + " 更新于 " + $newest.LastWriteTime.ToString("s") + "；先 dotnet build " + $entryName + ".sln -c " + $Configuration + "，或确认无误后加 -AllowStale")
 }
 
 $pkg = if ($OutDir) { $OutDir } else { Join-Path $repo "dist\$entryName" }
