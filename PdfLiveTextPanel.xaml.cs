@@ -53,6 +53,12 @@ namespace QuickLook.Plugin.ImageViewer
             _settings = new LiveTextSettings();
             _ocrEngine = OcrEngineFactory.Create(_settings);
 
+            // 工具栏 ToolTip 双语覆写（XAML 中保留中文默认值）
+            tipRotateLeft.Text = Loc.Get("逆时针旋转", "Rotate counterclockwise");
+            tipRotateRight.Text = Loc.Get("顺时针旋转", "Rotate clockwise");
+            tipCopyPage.Text = Loc.Get("复制当前页为图片（无界面，2 倍分辨率）", "Copy current page as image (clean, 2x)");
+            tipSavePage.Text = Loc.Get("当前页另存为 PNG", "Save current page as PNG");
+
             liveTextOverlay.QuietMode = true;
             liveTextOverlay.DimBackground = false;
             thumbList.ItemsSource = _thumbs;
@@ -84,7 +90,7 @@ namespace QuickLook.Plugin.ImageViewer
             catch (Exception ex)
             {
                 Debug.WriteLine("[LiveText][PDF] 打开失败: " + ex.Message);
-                ShowPdfStatus("无法打开该 PDF：" + ex.Message, true);
+                ShowPdfStatus(Loc.Get("无法打开该 PDF：", "Cannot open this PDF: ") + ex.Message, true);
                 _context.IsBusy = false;
             }
         }
@@ -100,7 +106,7 @@ namespace QuickLook.Plugin.ImageViewer
                 var data = await Task.Run(() => _document.RenderPage(index, RenderPxPerPoint));
                 var unrotated = data.ToBitmapSource();
 
-                var kind = "文本层";
+                var kind = Loc.Get("文本层", "Text layer");
                 var usedOcr = false;
                 List<TextRegion> regions;
                 if (data.HasTextLayer)
@@ -135,9 +141,9 @@ namespace QuickLook.Plugin.ImageViewer
 
                 Debug.WriteLine("[LiveText][PDF] 第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处");
 
-                var status = "第 " + (index + 1) + "/" + _document.PageCount + " 页 · " + kind + " · " + rotatedRegions.Count + " 处";
+                var status = Loc.F("第 {0}/{1} 页 · {2} · {3} 处", "Page {0} of {1} · {2} · {3} regions", index + 1, _document.PageCount, kind, rotatedRegions.Count);
                 if (usedOcr && rotatedRegions.Count == 0)
-                    ShowPdfStatus(status + (string.IsNullOrEmpty(_ocrNote) ? " —— OCR 未产生结果" : " —— " + _ocrNote), true);
+                    ShowPdfStatus(status + (string.IsNullOrEmpty(_ocrNote) ? Loc.Get(" —— OCR 未产生结果", " — OCR produced no result") : " —— " + _ocrNote), true);
                 else if (usedOcr && !string.IsNullOrEmpty(_ocrNote))
                     ShowPdfStatus(status + " · " + _ocrNote, false);
                 else
@@ -171,11 +177,11 @@ namespace QuickLook.Plugin.ImageViewer
                 if (!await _ocrEngine.IsAvailableAsync().ConfigureAwait(false) && _ocrEngine is OneOcrEngine)
                 {
                     _ocrEngine = new WindowsOcrEngine();
-                    _ocrNote = "未找到 OneOCR 组件（截图工具），已回退 WinOCR";
+                    _ocrNote = Loc.Get("未找到 OneOCR 组件（截图工具），已回退 WinOCR", "OneOCR (Snipping Tool) not found, fell back to WinOCR");
                 }
                 if (!await _ocrEngine.IsAvailableAsync().ConfigureAwait(false))
                 {
-                    _ocrNote = EngineLabel(_ocrEngine) + " 不可用（系统未安装可用 OCR 组件）";
+                    _ocrNote = Loc.F("{0} 不可用（系统未安装可用 OCR 组件）", "{0} unavailable (no OCR component installed)", EngineLabel(_ocrEngine));
                     return new List<TextRegion>();
                 }
                 var opt = OcrOptions.FromSettings(_settings);
@@ -190,7 +196,7 @@ namespace QuickLook.Plugin.ImageViewer
             catch (Exception ex)
             {
                 Debug.WriteLine("[LiveText][PDF] OCR 失败: " + ex.Message);
-                _ocrNote = "OCR 失败：" + ex.Message;
+                _ocrNote = Loc.Get("OCR 失败：", "OCR failed: ") + ex.Message;
                 return new List<TextRegion>();
             }
         }
@@ -382,7 +388,8 @@ namespace QuickLook.Plugin.ImageViewer
             {
                 var dialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Filter = "PNG Image|*.png",
+                    Title = Loc.Get("当前页另存为 PNG", "Save current page as PNG"),
+                    Filter = Loc.Get("PNG 图片 (*.png)|*.png", "PNG image (*.png)|*.png"),
                     FileName = (System.IO.Path.GetFileNameWithoutExtension(_path) ?? "page") + "_p" + (_pageIndex + 1) + ".png"
                 };
                 if (dialog.ShowDialog() != true) return;

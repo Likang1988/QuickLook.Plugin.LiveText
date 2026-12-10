@@ -84,6 +84,9 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
 
         Resources.MergedDictionaries.Clear();
 
+        buttonRotate.ToolTip = Loc.Get("旋转图片", "Rotate image");
+        buttonBackgroundColour.ToolTip = Loc.Get("切换背景", "Toggle background");
+
         buttonRotate.Click += OnRotateOnClick;
 
         buttonSaveAs.Click += OnSaveAsOnClick;
@@ -302,7 +305,9 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             OnPropertyChanged();
             
             if (liveTextOverlay != null)
-                liveTextOverlay.ToggleLiveTextMenuHeader = value ? "关闭文字识别" : "开启文字识别";
+                liveTextOverlay.ToggleLiveTextMenuHeader =
+                    value ? Loc.Get("关闭文字识别", "Disable Text Recognition")
+                          : Loc.Get("开启文字识别", "Enable Text Recognition");
 
             if (value)
             {
@@ -803,14 +808,14 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
                     IsLiveTextEnabled = true;
                 }
             };
-            liveTextOverlay.ToggleLiveTextMenuHeader = "关闭文字识别";
+            liveTextOverlay.ToggleLiveTextMenuHeader = Loc.Get("关闭文字识别", "Disable Text Recognition");
 
             // 左上角状态徽标接线：QuietMode 下事件照常广播，失败类文案驻留 5 秒
             liveTextOverlay.StatusChanged += (sender, msg) =>
             {
                 if (string.IsNullOrEmpty(msg) || statusBadge == null) return;
-                var ok = msg.StartsWith("识别到", StringComparison.Ordinal) && !msg.Contains("滤掉");
-                statusBadge.Show(msg, !ok);
+                // 之前用 msg.StartsWith("识别到") 判断成败，换英文文案就会失效；改为按失败特征词判定（中英两套）
+                statusBadge.Show(msg, IsStatusFailure(msg));
             };
             // handledEventsToo=true：拖拽平移等逻辑可能把 MouseMove 标成已处理，悬停检测仍要收到
             AddHandler(MouseMoveEvent, new System.Windows.Input.MouseEventHandler(OnStatusHover), true);
@@ -827,6 +832,28 @@ public partial class ImagePanel : UserControl, INotifyPropertyChanged, IDisposab
             Debug.WriteLine($"Failed to initialize LiveText: {ex.Message}");
             LiveTextIconVisibility = Visibility.Collapsed;
         }
+    }
+
+    /// <summary>
+    /// 状态文案是否属于"失败类"（徽标据此延长驻留并换配色）。
+    /// 按失败特征词匹配，中英两套文案都能命中；不依赖句式前缀。
+    /// </summary>
+    private static bool IsStatusFailure(string msg)
+    {
+        var markers = new[]
+        {
+            Loc.Get("识别失败", "Recognition failed"),
+            Loc.Get("滤掉", "filtered"),
+            Loc.Get("未识别到", "No text recognized"),
+            Loc.Get("尚未加载", "not loaded"),
+            Loc.Get("未产生结果", "no result"),
+            Loc.Get("不可用", "unavailable"),
+        };
+        foreach (var m in markers)
+        {
+            if (msg.IndexOf(m, StringComparison.Ordinal) >= 0) return true;
+        }
+        return false;
     }
 
     private IOcrEngine CreateOcrEngine()

@@ -59,6 +59,10 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public LiveTextOverlay()
         {
             InitializeComponent();
+            // 双语层：XAML 里的默认中文文案按当前语言覆写（x:Name 为覆写而加）
+            StatusText.Text = Loc.Get("正在识别文本...", "Recognizing text…");
+            HelpTipLine1.Text = Loc.Get("拖拽选择文本区域，右键复制", "Drag to select text, right-click to copy");
+            HelpTipLine2.Text = Loc.Get("Ctrl+A 全选 • Ctrl+C 复制 • Esc 退出", "Ctrl+A select all • Ctrl+C copy • Esc exit");
             InitializeComponents();
         }
         
@@ -101,7 +105,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
         public bool QuietMode { get; set; }
 
         /// <summary>右键菜单里"关闭/开启文字识别"的文案（由宿主按当前状态设置）。</summary>
-        public string ToggleLiveTextMenuHeader { get; set; } = "关闭文字识别";
+        public string ToggleLiveTextMenuHeader { get; set; } = Loc.Get("关闭文字识别", "Disable Text Recognition");
 
         /// <summary>用户在右键菜单里请求切换文字识别（工具栏按钮已移除，改由此入口保留开关）。</summary>
         public event EventHandler ToggleLiveTextRequested;
@@ -591,7 +595,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             // 复制菜单项
             var copyMenuItem = new MenuItem
             {
-                Header = "复制文本",
+                Header = Loc.Get("复制文本", "Copy Text"),
                 Icon = new TextBlock { Text = "📋", FontSize = 12 }
             };
             copyMenuItem.Click += (s, e) =>
@@ -611,7 +615,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             // 全选菜单项
             var selectAllMenuItem = new MenuItem
             {
-                Header = "全选",
+                Header = Loc.Get("全选", "Select All"),
                 Icon = new TextBlock { Text = "🔘", FontSize = 12 }
             };
             selectAllMenuItem.Click += (s, e) => _selectionManager.SelectAll();
@@ -623,7 +627,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             // 取消选择菜单项
             var clearMenuItem = new MenuItem
             {
-                Header = "取消选择",
+                Header = Loc.Get("取消选择", "Clear Selection"),
                 Icon = new TextBlock { Text = "❌", FontSize = 12 }
             };
             clearMenuItem.Click += (s, e) => _selectionManager.CancelSelection();
@@ -703,7 +707,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             TextSelected?.Invoke(this, text);
 
             // 显示复制成功提示
-            ShowStatus($"已复制 {text.Length} 个字符");
+            ShowStatus(Loc.F("已复制 {0} 个字符", "{0} characters copied", text.Length));
 
             // 2秒后隐藏状态
             var timer = new DispatcherTimer

@@ -78,11 +78,11 @@
                 Margin="0,0,0,20"
                 Visibility="Collapsed">
             <StackPanel Orientation="Vertical">
-                <TextBlock Foreground="White"
+                <TextBlock x:Name="HelpTipLine1" Foreground="White"
                            FontSize="11"
                            Text="拖拽选择文本区域，右键复制" 
                            HorizontalAlignment="Center" />
-                <TextBlock Foreground="#CCCCCC"
+                <TextBlock x:Name="HelpTipLine2" Foreground="#CCCCCC"
                            FontSize="10"
                            Text="Ctrl+A 全选 • Ctrl+C 复制 • Esc 退出"
                            HorizontalAlignment="Center"

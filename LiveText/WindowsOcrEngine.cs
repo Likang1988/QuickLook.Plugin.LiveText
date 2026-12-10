@@ -95,14 +95,14 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             await EnsureAsync().ConfigureAwait(false);
             if (!IsAvailable)
             {
-                result.Notes = "系统未安装任何 OCR 语言包";
+                result.Notes = Loc.Get("系统未安装任何 OCR 语言包", "No OCR language pack installed");
                 return result;
             }
 
             var langs = ResolveLanguages(opt);
             if (langs.Count == 0)
             {
-                result.Notes = "请求的语言在系统中都不可用；已装: " + string.Join(",", _supported);
+                result.Notes = Loc.Get("请求的语言在系统中都不可用；已装: ", "Requested languages unavailable; installed: ") + string.Join(",", _supported);
                 return result;
             }
             result.LanguagesUsed = string.Join("+", langs);
@@ -130,7 +130,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
                         result.Upscale = f;
                     }
                     else if (opt.Verbose)
-                        first.Notes += string.Format("；放大 {0:0.##}x 未增词（{1}→{2}）", f, best.Regions.Count, second.Regions.Count);
+                        first.Notes += Loc.F("；放大 {0:0.##}x 未增词（{1}→{2}）", "; upscaling {0:0.##}x added no words ({1} to {2})", f, best.Regions.Count, second.Regions.Count);
                 }
             }
 

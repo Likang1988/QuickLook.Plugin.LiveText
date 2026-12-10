@@ -27,7 +27,7 @@ namespace QuickLook.Plugin.ImageViewer
             var bmp = _source;
             if (bmp == null)
             {
-                liveTextOverlay?.ShowStatus("图片尚未加载完成");
+                liveTextOverlay?.ShowStatus(Loc.Get("图片尚未加载完成", "Image not loaded yet"));
                 return;
             }
 
@@ -43,7 +43,7 @@ namespace QuickLook.Plugin.ImageViewer
                 try
                 {
                     IsOcrProcessing = true;
-                    liveTextOverlay?.ShowStatus("正在识别文字…");
+                    liveTextOverlay?.ShowStatus(Loc.Get("正在识别文字…", "Recognizing text…"));
                     CancelOcr();
                     _ocrCancellationTokenSource = new CancellationTokenSource();
                     res = await _ocrEngine.RecognizeDetailedAsync(bmp, opt, _ocrCancellationTokenSource.Token)
@@ -57,7 +57,7 @@ namespace QuickLook.Plugin.ImageViewer
                 catch (Exception ex)
                 {
                     Debug.WriteLine("[LiveText] 识别失败: " + ex);
-                    liveTextOverlay?.ShowStatus("识别失败：" + ex.Message);
+                    liveTextOverlay?.ShowStatus(Loc.F("识别失败：{0}", "Recognition failed: {0}", ex.Message));
                     return;
                 }
                 finally
@@ -72,7 +72,7 @@ namespace QuickLook.Plugin.ImageViewer
             if (res == null || res.IsEmpty)
             {
                 liveTextOverlay?.Clear();
-                liveTextOverlay?.ShowStatus(TrimNote(res == null ? null : res.Notes) ?? "未识别到文字");
+                liveTextOverlay?.ShowStatus(TrimNote(res == null ? null : res.Notes) ?? Loc.Get("未识别到文字", "No text recognized"));
                 return;
             }
 
@@ -84,13 +84,13 @@ namespace QuickLook.Plugin.ImageViewer
             var mapped = MapRegionsToOverlay(res, bmp);
             var kept = mapped.Where(r => r.Confidence >= _liveTextSettings.MinConfidence).ToList();
             var renumbered = WindowsOcrEngine.DensifyBySourceLine(kept);
-            var status = res.StatusText + (cacheHit ? "（缓存）" : "");
+            var status = res.StatusText + (cacheHit ? Loc.Get("（缓存）", " (cached)") : "");
 
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 liveTextOverlay.TextRegions = renumbered;
                 liveTextOverlay.ShowStatus(renumbered.Count == 0
-                    ? "识别到 " + res.Regions.Count + " 处，但都被置信度阈值滤掉了"
+                    ? Loc.F("识别到 {0} 处，但都被置信度阈值滤掉了", "Found {0} regions but all were filtered by the confidence threshold", res.Regions.Count)
                     : status);
             }));
         }

@@ -83,12 +83,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         {
             switch (GetLastError())
             {
-                case 2: return "文件不存在或无法读取";
-                case 3: return "不是有效的 PDF（格式错误）";
-                case 4: return "PDF 已加密，需要密码";
-                case 5: return "PDF 有安全限制";
-                case 6: return "PDF 页面损坏";
-                default: return "未知错误";
+                case 2: return Loc.Get("文件不存在或无法读取", "file not found or unreadable");
+                case 3: return Loc.Get("不是有效的 PDF（格式错误）", "not a valid PDF");
+                case 4: return Loc.Get("PDF 已加密，需要密码", "PDF is encrypted (password required)");
+                case 5: return Loc.Get("PDF 有安全限制", "PDF has security restrictions");
+                case 6: return Loc.Get("PDF 页面损坏", "PDF page is corrupt");
+                default: return Loc.Get("未知错误", "unknown error");
             }
         }
 

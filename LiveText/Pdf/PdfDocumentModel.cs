@@ -95,14 +95,14 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
                 if (doc == IntPtr.Zero)
                 {
                     var why = PdfiumNative.DescribeLastError();
-                    throw new InvalidOperationException("pdfium 打不开该 PDF：" + why);
+                    throw new InvalidOperationException(Loc.F("pdfium 打不开该 PDF：{0}", "pdfium could not open this PDF: {0}", why));
                 }
                 GC.KeepAlive(getBlock);
                 var count = PdfiumNative.GetPageCount(doc);
                 if (count <= 0)
                 {
                     PdfiumNative.CloseDocument(doc);
-                    throw new InvalidOperationException("PDF 没有页面");
+                    throw new InvalidOperationException(Loc.Get("PDF 没有页面", "The PDF has no pages"));
                 }
                 return new PdfiumDocument(doc, path, count, stream, getBlock);
             }
@@ -142,7 +142,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText.Pdf
         private PdfPageData RenderPageCore(int index, double pxPerPoint)
         {
             var page = PdfiumNative.LoadPage(_doc, index);
-            if (page == IntPtr.Zero) throw new InvalidOperationException("pdfium 打不开第 " + (index + 1) + " 页");
+            if (page == IntPtr.Zero) throw new InvalidOperationException(Loc.F("pdfium 打不开第 {0} 页", "pdfium could not open page {0}", index + 1));
             try
             {
                 var wPt = PdfiumNative.PageWidth(page);

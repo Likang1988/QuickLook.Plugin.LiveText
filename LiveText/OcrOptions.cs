@@ -121,12 +121,12 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             get
             {
                 var n = Regions == null ? 0 : Regions.Count;
-                var s = string.Format("识别到 {0} 处 · {1} · {2} · {3}x", n, OcrEngineLabel.ByName(EngineName),
+                var s = Loc.F("识别到 {0} 处 · {1} · {2} · {3}x", "Recognized {0} regions · {1} · {2} · {3}x", n, OcrEngineLabel.ByName(EngineName),
                     string.IsNullOrEmpty(LanguagesUsed) ? "-" : LanguagesUsed, Upscale.ToString("0.#"));
-                if (Tiles > 1) s += string.Format(" · {0} 块", Tiles);
-                if (Passes > 1) s += string.Format(" · {0}路", Passes);
-                if (Inverted) s += " · 反色";
-                if (Binarized) s += " · 二值化";
+                if (Tiles > 1) s += Loc.F(" · {0} 块", " · {0} tiles", Tiles);
+                if (Passes > 1) s += Loc.F(" · {0}路", " · {0} passes", Passes);
+                if (Inverted) s += Loc.Get(" · 反色", " · inverted");
+                if (Binarized) s += Loc.Get(" · 二值化", " · binarized");
                 s += string.Format(" · {0} ms", ElapsedMs);
                 return s;
             }

@@ -67,7 +67,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
             if (!await Task.Run(() => EnsureLoaded(), cancellationToken).ConfigureAwait(false))
             {
-                result.Notes = "系统未找到截图工具 OCR 组件（oneocr.dll/oneocr.onemodel）";
+                result.Notes = Loc.Get("系统未找到截图工具 OCR 组件（oneocr.dll/oneocr.onemodel）", "Snipping Tool OCR components not found (oneocr.dll/oneocr.onemodel)");
                 return result;
             }
 
@@ -92,7 +92,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
             }
             catch (Exception ex)
             {
-                result.Notes = "识别失败：" + ex.Message;
+                result.Notes = Loc.Get("识别失败：", "Recognition failed: ") + ex.Message;
                 return result;
             }
 

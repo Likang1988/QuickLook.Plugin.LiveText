@@ -182,7 +182,7 @@
                         Margin="0,8,0,0" Opacity="0" IsHitTestVisible="False">
                 <Button x:Name="buttonRotateLeft" Style="{StaticResource PdfCaptionButton}" Click="OnRotateLeft">
                     <Button.ToolTip>
-                        <TextBlock Text="逆时针旋转" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                        <TextBlock x:Name="tipRotateLeft" Text="逆时针旋转" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
                     </Button.ToolTip>
                     <TextBlock Text="&#xE7AD;" FontFamily="Segoe MDL2 Assets" FontSize="13" RenderTransformOrigin="0.5,0.5">
                         <TextBlock.RenderTransform>
@@ -192,19 +192,19 @@
                 </Button>
                 <Button x:Name="buttonRotateRight" Style="{StaticResource PdfCaptionButton}" Click="OnRotateRight">
                     <Button.ToolTip>
-                        <TextBlock Text="顺时针旋转" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                        <TextBlock x:Name="tipRotateRight" Text="顺时针旋转" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
                     </Button.ToolTip>
                     <TextBlock Text="&#xE7AD;" FontFamily="Segoe MDL2 Assets" FontSize="13" />
                 </Button>
                 <Button x:Name="buttonCopyPage" Style="{StaticResource PdfCaptionButton}" Click="OnCopyPage">
                     <Button.ToolTip>
-                        <TextBlock Text="复制当前页为图片（无界面，2 倍分辨率）" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                        <TextBlock x:Name="tipCopyPage" Text="复制当前页为图片（无界面，2 倍分辨率）" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
                     </Button.ToolTip>
                     <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="13" />
                 </Button>
                 <Button x:Name="buttonSavePage" Style="{StaticResource PdfCaptionButton}" Click="OnSavePage">
                     <Button.ToolTip>
-                        <TextBlock Text="当前页另存为 PNG" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
+                        <TextBlock x:Name="tipSavePage" Text="当前页另存为 PNG" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="12" />
                     </Button.ToolTip>
                     <TextBlock Text="&#xE792;" FontFamily="Segoe MDL2 Assets" FontSize="13" />
                 </Button>

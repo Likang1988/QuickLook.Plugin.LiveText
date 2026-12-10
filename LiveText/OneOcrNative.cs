@@ -140,7 +140,7 @@ namespace QuickLook.Plugin.ImageViewer.LiveText
 
         private static void Check(uint status, string what)
         {
-            if (status != 0) throw new InvalidOperationException(what + " 失败，错误码 " + status);
+            if (status != 0) throw new InvalidOperationException(Loc.F("{0} 失败，错误码 {1}", "{0} failed with code {1}", what, status));
         }
 
         public List<OneOcrLineResult> Recognize(byte[] bgra, int width, int height, int stride, int maxLines)
