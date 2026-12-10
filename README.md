@@ -4,6 +4,10 @@
 
 **[中文](README.md) | [English](README_EN.md)**
 
+![在 QuickLook 预览里直接拖选图片上的文字，右键菜单复制](image/demo.png)
+
+*预览即选中：拖选文字 → 右键「复制文本」（或 `Ctrl+C`）→ 自动按段落/表格排版。*
+
 ## 它解决什么问题
 
 预览图片、PDF 时，屏上的文字往往只能看不能拿。装上本插件后，图片/PDF 里的文字可以像网页正文一样拖选、`Ctrl+C`——体验对齐 Windows 11 照片「扫描文本」、微信图片提取文字、macOS Live Text：
@@ -20,12 +24,12 @@
 
 ## 安装
 
-### 方式一：.qlplugin 双击安装（推荐）
+### 方式一：.qlplugin 空格预览安装（推荐）
 
 1. 到 Releases 下载 **`QuickLook.Plugin.LiveText-<版本>.qlplugin`**（当前 v1.0.2；约 25 MB / 122 文件）：
    - GitHub：<https://github.com/Likang1988/QuickLook.Plugin.LiveText/releases>
    - Gitea（内网）：<http://192.168.31.2:30000/likang/QuickLook.Plugin.LiveText/releases>
-2. 双击该文件 → 在 QuickLook 弹出的插件安装对话框点 **Install**；
+2. 在资源管理器里**选中**该文件，按 **空格** 用 QuickLook 预览 → 面板上点 **Install**；
 3. **完全退出 QuickLook（托盘图标右键退出）再启动**，插件即生效。
 
 安装落点为宿主「用户插件目录」，按宿主布局自动区分：

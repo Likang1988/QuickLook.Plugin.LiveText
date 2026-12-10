@@ -4,6 +4,10 @@ A third-party **Live Text** plugin for [QuickLook](https://github.com/QL-Win/Qui
 
 **[中文](README.md) | [English](README_EN.md)**
 
+![Drag-selecting text in a QuickLook preview and copying it from the context menu](image/demo.png)
+
+*Preview and select right away: drag over the text → right-click "Copy Text" (or `Ctrl+C`) → pasted as a reflowed paragraph or a table.*
+
 ## What problem it solves
 
 When you preview an image or a PDF, the text on screen is normally read-only. With this plugin, text inside images and PDFs behaves like a web page: drag to select, `Ctrl+C` to copy — matching Windows 11 Photos "Scan text", WeChat image text extraction, and macOS Live Text:
@@ -20,12 +24,12 @@ When you preview an image or a PDF, the text on screen is normally read-only. Wi
 
 ## Installation
 
-### Option 1: double-click the .qlplugin (recommended)
+### Option 1: preview the .qlplugin with the spacebar (recommended)
 
 1. Download **`QuickLook.Plugin.LiveText-<version>.qlplugin`** from Releases (current v1.0.2; ~25 MB / 122 files):
    - GitHub: <https://github.com/Likang1988/QuickLook.Plugin.LiveText/releases>
    - Gitea (LAN): <http://192.168.31.2:30000/likang/QuickLook.Plugin.LiveText/releases>
-2. Double-click the file → click **Install** in the plugin-install dialog QuickLook shows;
+2. **Select** the file in Explorer and press **Space** to preview it in QuickLook → click **Install**;
 3. **Quit QuickLook completely (tray icon → Exit) and start it again** — the plugin takes effect.
 
 The plugin lands in the host's "user plugin directory", which depends on the host layout:
